@@ -34,10 +34,11 @@ def scalar_at(field: Any, index: int) -> int:
 
 
 def axis_tile_starts(source: int, tile: int, stride: int) -> list[int]:
-    """Reproduce the tile origins used at tiling time for one axis.
+    """Tile origins along one axis, edge tile shifted inward to stay full-size.
 
-    Mirrors ``TiledChangeDetectionDataset._expand_files_with_tiles`` so the
-    model can reconstruct, per sample, the full set of tile positions from
+    Single source of truth used both by
+    ``TiledChangeDetectionDataset._expand_files_with_tiles`` (tiling) and by
+    the model, which reconstructs every tile position of a sample from
     ``source_height`` / ``source_width`` alone.
     """
     if source <= tile:

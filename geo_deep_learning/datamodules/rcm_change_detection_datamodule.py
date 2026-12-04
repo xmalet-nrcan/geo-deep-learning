@@ -1,5 +1,6 @@
 """RcmChangeDetectionDataModule."""
 import csv
+import inspect
 import logging
 from collections import defaultdict
 from pathlib import Path
@@ -10,19 +11,23 @@ import rasterio as rio
 import torch
 import torch.utils.data as data
 from lightning.pytorch import LightningDataModule
-from torch.utils.data import DataLoader, Subset, WeightedRandomSampler
+from lightning.pytorch.utilities import rank_zero_only
+from torch.utils.data import DataLoader, Dataset, Subset, WeightedRandomSampler
 
-from geo_deep_learning.datasets.rcm_change_detection_dataset import RCMChangeDetectionDataset
+from geo_deep_learning.datasets.rcm_change_detection_dataset import (
+    RCMChangeDetectionDataset,
+    bands_stats,
+)
 
-
-from geo_deep_learning.datasets.rcm_change_detection_dataset import bands_stats
 logger = logging.getLogger(__name__)
-ch = logging.StreamHandler()
-ch.setLevel(logging.DEBUG)
-formatter = logging.Formatter('[%(asctime)s - %(name)s - [%(levelname)s] ] - %(message)s')
-ch.setFormatter(formatter)
-logger.addHandler(ch)
-logger.setLevel(logging.DEBUG)
+
+SPLIT_SEED = 42
+
+
+def _accepts_kwarg(cls: type, name: str) -> bool:
+    """Return True if ``cls(...)`` accepts keyword *name* (explicitly or via ``**kwargs``)."""
+    params = inspect.signature(cls).parameters.values()
+    return any(p.name == name or p.kind is inspect.Parameter.VAR_KEYWORD for p in params)
 
 
 class RcmChangeDetectionDataModule(LightningDataModule):
@@ -55,6 +60,12 @@ class RcmChangeDetectionDataModule(LightningDataModule):
         """Initialize RcmChangeDetectionDataModule.
 
         Args:
+            split_ratios: ``(train, val, test)`` fractions, must sum to 1.
+            split_on_columns: Column(s) of the file entries used to group
+                samples so a group never straddles two splits (e.g.
+                ``db_nbac_fire_id``).  When ``None`` and tiling is active,
+                tiles are grouped by source image so tiles of the same cell
+                stay in the same split.
             dataset_class: Dataset class used for **all** stages (train / val /
                 test / predict).  Override in the YAML config to switch between
                 ``RCMChangeDetectionDataset`` (training) and
@@ -169,23 +180,25 @@ class RcmChangeDetectionDataModule(LightningDataModule):
         # Inject the overlap buffer that matches the current stage
         buf = self._predict_overlap_buffer if is_predict else self._train_overlap_buffer
         if buf > 0:
+            if not _accepts_kwarg(self.dataset_class, "predict_overlap_buffer"):
+                raise TypeError(
+                    f"{self.dataset_class.__name__} does not support a spatial-context "
+                    f"buffer (predict_overlap_buffer / train_overlap_buffer = {buf})."
+                )
             ds_kwargs["predict_overlap_buffer"] = buf
 
-        try:
-            self.dataset = self.dataset_class(**ds_kwargs)
-        except TypeError:
-            # Fallback: dataset class doesn't accept predict_overlap_buffer
-            ds_kwargs.pop("predict_overlap_buffer", None)
-            self.dataset = self.dataset_class(**ds_kwargs)
+        self.dataset = self.dataset_class(**ds_kwargs)
 
         if not is_predict:
             self._set_train_test_val_datasets()
 
-    def _split_by_column(self, column_name, split_ratios=(0.7, 0.15, 0.15), seed=42):
+    def _split_by_column(self, column_name, split_ratios=(0.7, 0.15, 0.15), seed=SPLIT_SEED):
         """
         Split the dataset by unique values in `column_name`, ensuring that all samples
         sharing the same value are placed in the same subset.
         Uses a round-robin assignment strategy while approximately respecting ratio targets.
+
+        ``split_ratios`` is ``(train, val, test)``.
         """
         assert abs(sum(split_ratios) - 1.0) < 1e-6, "Ratios must sum to 1."
         is_multi = isinstance(column_name, (list, tuple))
@@ -206,7 +219,10 @@ class RcmChangeDetectionDataModule(LightningDataModule):
 
         # Initialize split containers and targets ---
         total = len(self.dataset.files)
-        ratios = dict(zip(["train", "test", "val"], split_ratios))
+        train_ratio, val_ratio, test_ratio = split_ratios
+        # Round-robin order stays train → test → val: with val == test ratios
+        # this reproduces the historical splits exactly.
+        ratios = {"train": train_ratio, "test": test_ratio, "val": val_ratio}
         splits = {
             name: {"target": ratios[name] * total,
                    "count": 0,
@@ -254,16 +270,25 @@ class RcmChangeDetectionDataModule(LightningDataModule):
         )
 
     def _set_train_test_val_datasets(self):
-        if self._split_on_columns is not None:
-            self.train_dataset, self.val_dataset, self.test_dataset = self._split_by_column(
-                column_name=self._split_on_columns,
-                split_ratios=self.split_ratios,
-                seed=42
+        split_column = self._split_on_columns
+        if split_column is None and self.tile_size is not None:
+            # Tiles of the same cell overlap spatially: never split them apart.
+            split_column = "image"
+        if split_column is None:
+            logger.warning(
+                "split_on_columns is not set: random per-sample split. Neighbouring "
+                "cells of the same fire may leak across splits — set "
+                "split_on_columns: db_nbac_fire_id."
             )
-        else:
             self.train_dataset, self.val_dataset, self.test_dataset = data.random_split(
                 self.dataset, self.split_ratios,
-                generator=torch.Generator().manual_seed(42)
+                generator=torch.Generator().manual_seed(SPLIT_SEED)
+            )
+        else:
+            self.train_dataset, self.val_dataset, self.test_dataset = self._split_by_column(
+                column_name=split_column,
+                split_ratios=self.split_ratios,
+                seed=SPLIT_SEED,
             )
         self._log_split_contents()
 
@@ -321,12 +346,15 @@ class RcmChangeDetectionDataModule(LightningDataModule):
             entry: dict[str, Any],
             mask_cache: dict[str, np.ndarray | None],
     ) -> float:
-        """Fraction of burned pixels (value == 1) in a tile's valid central-cell zone.
+        """Fraction of burned pixels (value == 1) among labelled pixels of a tile's central-cell zone.
 
         The on-disk mask covers the *cell* (no buffer).  When a spatial-context
         buffer is active, tile coordinates live in the expanded
         ``cell + 2*buffer`` frame, so we intersect the tile footprint with the
         central-cell region ``[buf, buf + cell_size)`` before counting.
+
+        Only ``unburn`` (0) and ``burn`` (1) pixels form the denominator:
+        ``reject`` / nodata values never dilute the ratio.
         """
         mask_path = entry.get("mask")
         if mask_path is None:
@@ -362,20 +390,24 @@ class RcmChangeDetectionDataModule(LightningDataModule):
         else:
             sub = arr
 
-        total = sub.size
-        if total == 0:
+        n_burned = np.count_nonzero(sub == 1)
+        n_labelled = n_burned + np.count_nonzero(sub == 0)
+        if n_labelled == 0:
             return 0.0
-        return float(np.count_nonzero(sub == 1)) / float(total)
+        return float(n_burned) / float(n_labelled)
 
 
 
+    @rank_zero_only
     def _log_split_contents(self) -> None:
         """Log and save to CSV the unique fire IDs and group IDs in each split.
+
+        Runs on global rank 0 only (every DDP rank calls ``setup``).
 
         Produces one CSV per split (train/val/test) with columns:
             split, db_nbac_fire_id, group_id_pre, group_id_post, cell_id, beam, sat_pass
 
-        Files are saved to the current working directory as:
+        Files are saved to ``csv_root_folder`` as:
             split_contents_train.csv, split_contents_val.csv, split_contents_test.csv
         """
         splits = {
@@ -424,7 +456,7 @@ class RcmChangeDetectionDataModule(LightningDataModule):
                 "Split %-5s: %d samples, %d unique fires, %d unique group pairs",
                 split_name, len(indices), len(fire_ids), len(group_ids),
             )
-            logger.info(
+            logger.debug(
                 "  Fire IDs (%s): %s",
                 split_name, sorted(fire_ids),
             )
@@ -448,14 +480,34 @@ class RcmChangeDetectionDataModule(LightningDataModule):
             else:
                 logger.info("  Saved split details to %s", csv_path.resolve())
 
+    def _make_loader(
+            self,
+            dataset: Dataset,
+            *,
+            shuffle: bool = False,
+            sampler: WeightedRandomSampler | None = None,
+            persistent: bool = True,
+    ) -> DataLoader[Any]:
+        """Build a DataLoader; worker-only options are set only when ``num_workers > 0``."""
+        worker_kwargs: dict[str, Any] = {}
+        if self.num_workers > 0:
+            worker_kwargs = {"persistent_workers": persistent, "prefetch_factor": 2}
+        return DataLoader(
+            dataset,
+            batch_size=self.batch_size,
+            num_workers=self.num_workers,
+            pin_memory=True,
+            shuffle=shuffle,
+            sampler=sampler,
+            **worker_kwargs,
+        )
+
     def train_dataloader(self) -> DataLoader[Any]:
         """Dataloader for training."""
-
         sampler = None
-        shuffle = True
         # Data-level class rebalancing: oversample burned tiles on the TRAIN
         # split only (val/test untouched → metrics stay comparable).
-        if self.burned_oversample_factor and self.burned_oversample_factor > 1.0:
+        if self.burned_oversample_factor > 1.0:
             weights = self._get_train_sample_weights()
             if weights is not None:
                 sampler = WeightedRandomSampler(
@@ -463,51 +515,17 @@ class RcmChangeDetectionDataModule(LightningDataModule):
                     num_samples=len(weights),
                     replacement=True,
                 )
-                shuffle = False  # mutually exclusive with a sampler
-
-        return DataLoader(
-            self.train_dataset,
-            batch_size=self.batch_size,
-            num_workers=self.num_workers,
-            pin_memory=True,
-            persistent_workers=True,
-            prefetch_factor=2,
-            shuffle=shuffle,
-            sampler=sampler,
-        )
+        # shuffle and sampler are mutually exclusive
+        return self._make_loader(self.train_dataset, shuffle=sampler is None, sampler=sampler)
 
     def val_dataloader(self) -> DataLoader[Any]:
         """Dataloader for validation."""
-        return DataLoader(
-            self.val_dataset,
-            batch_size=self.batch_size,
-            num_workers=self.num_workers,
-            pin_memory=True,
-            persistent_workers=True,
-            prefetch_factor=2,
-            shuffle=False,
-        )
+        return self._make_loader(self.val_dataset)
 
     def test_dataloader(self) -> DataLoader[Any]:
         """Dataloader for testing."""
-        return DataLoader(
-            self.test_dataset,
-            batch_size=self.batch_size,
-            num_workers=self.num_workers,
-            pin_memory=True,
-            persistent_workers=True,
-            prefetch_factor=2,
-            shuffle=False,
-        )
+        return self._make_loader(self.test_dataset)
 
     def predict_dataloader(self) -> DataLoader[Any]:
-        """Dataloader for prediction (full dataset)."""
-        return DataLoader(
-            self.dataset,  # tout le dataset sans split
-            batch_size=self.batch_size,
-            num_workers=self.num_workers,
-            pin_memory=True,
-            persistent_workers=True,
-            prefetch_factor=2,
-            shuffle=False,
-        )
+        """Dataloader for prediction (full dataset, single pass → no persistent workers)."""
+        return self._make_loader(self.dataset, persistent=False)
