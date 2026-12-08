@@ -52,7 +52,7 @@ model:
     # En predict : pretrained: false (les poids viennent du checkpoint Lightning).
     backbone_kwargs:
       pretrained: true
-      weights_path: null              # null = $TORCH_HOME/hub/checkpoints/<fichier>
+      weights_path: /mnt/geospatial/projet_RCM_scanfire/dino3/dinov3_vitl16_pretrain_sat493m-eadcf0ff.pth              # null = $TORCH_HOME/hub/checkpoints/<fichier>
       freeze_encoder: true            # ViT-L gelé (300M params) ; seul le patch embed SAR s'entraîne
       train_patch_embed: true
       layer_indices: [5, 11, 17, 23]  # blocs ViT -> strides 4/8/16/32 via MultiLevelNeck
