@@ -14,7 +14,7 @@ trainer:
     class_path: lightning.pytorch.loggers.TensorBoardLogger
     init_args:
       save_dir: ./lightning_logs
-      name: 2026/dinov3/tiled/dinov3_vitl16_A_y23_25_film8-mchi_rrrl-cbam_focal-lovasz_cosine-restarts
+      name: 2026/dinov3/tiled/dinov3_vitl16_A_y23_25_film8-all-bands-cbam_focal-lovasz_cosine-restarts
 
   callbacks:
     - class_path: lightning.pytorch.callbacks.EarlyStopping
@@ -30,7 +30,7 @@ trainer:
         monitor: "val_loss"
         mode: "min"
         save_top_k: 3
-        filename: "dinov3_vitl16_A_y23_25-film8-mchi_rrrl-cosine-restarts-tiled-{epoch:02d}-{val_loss:.3f}"
+        filename: "dinov3_vitl16_A_y23_25-film8-all-bands-cosine-restarts-tiled-{epoch:02d}-{val_loss:.3f}"
     - class_path: tools.callbacks.segmentation_visualization.VisualizationCallback
       init_args:
         max_samples: 50
@@ -58,7 +58,7 @@ model:
       layer_indices: [5, 11, 17, 23]  # blocs ViT -> strides 4/8/16/32 via MultiLevelNeck
       neck_channels: 256
       embed_dim: 256                  # canaux UperNet
-      fusion: concat_diff             # concat_diff | concat | diff | signed_diff
+      fusion: signed_diff             # concat_diff | concat | diff | signed_diff
       decoder_dropout: 0.1
     image_size: [256,256]
     max_samples: 10
@@ -68,13 +68,13 @@ model:
     use_metadata_film: true
     film_embed_dim: 8
 
-    use_cbam: true
+    use_cbam: false
     cbam_reduction: 4
 
-    use_channel_dropout: true
+    use_channel_dropout: false
     channel_dropout_prob: 0.3
 
-    use_signed_difference: true       # ajoute (x1 - x2) signé en canaux d'entrée (direction du changement)
+    use_signed_difference: false       # ajoute (x1 - x2) signé en canaux d'entrée (direction du changement)
     signed_difference_channels: null  # null = ajoute toutes les bandes ; ex. 3 = projection 1x1 apprise
     signed_difference_normalize: true
 
@@ -149,10 +149,10 @@ data:
     csv_file_name: tbl_input_pre_post_data.csv
     split_ratios: [0.7 ,0.15, 0.15]
 
-#    band_names: [ 'LOCALINCANGLE', 'PDN','PSN','PVN', 'S0' , 'NDSV','RFDI', 'RR','RL']
+    band_names: [ 'LOCALINCANGLE', 'PDN','PSN','PVN', 'S0' , 'NDSV','RFDI', 'RR','RL']
 #    band_names: [ 'LOCALINCANGLE',  'RR','RL']                  # INTENSITY
 #    band_names: [ 'LOCALINCANGLE', 'PDN','PSN','PVN', 'S0']      # MCHI
-    band_names: [ 'LOCALINCANGLE', 'PDN','PSN','PVN', 'S0' , 'RR','RL' ]   # MCHI + INTENSITY 
+#    band_names: [ 'LOCALINCANGLE', 'PDN','PSN','PVN', 'S0' , 'RR','RL' ]   # MCHI + INTENSITY
 
     beams:
     - 'A'
