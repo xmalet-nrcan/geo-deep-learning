@@ -18,6 +18,7 @@ from rasterio.transform import Affine
 from torch import Tensor
 
 from geo_deep_learning.datasets.change_detection_dataset import ChangeDetectionDataset
+from geo_deep_learning.utils.tiling import axis_tile_starts
 
 logger = logging.getLogger(__name__)
 
@@ -54,10 +55,21 @@ class TiledChangeDetectionDataset(ChangeDetectionDataset):
     * Ground-truth mask loading
     * Normalisation / standardisation
     * FiLM conditioning metadata
+
+    Buffer contract
+    ---------------
+    When a buffer is active, file entries must provide ``cell_id`` (``"X_Y"``
+    grid indices, X increasing eastward and Y northward, as produced by
+    PostGIS ``ST_SquareGrid`` ``i``/``j``) plus every key of
+    :attr:`_neighbor_match_keys`, which select the neighbour acquisition
+    sharing the same geometry.
     """
 
     # Default nodata value; subclasses may override.
     NO_DATA: int = 32767
+
+    # Entry keys that must match for a neighbouring cell to provide context.
+    _neighbor_match_keys: tuple[str, ...] = ("beam", "sat_pass", "group_id_pre", "group_id_post")
 
     @staticmethod
     def _read_image_and_get_no_data(
@@ -168,8 +180,8 @@ class TiledChangeDetectionDataset(ChangeDetectionDataset):
                 expanded.append(entry)
                 continue
 
-            for r in self._tile_origins(img_h, tile_h, stride_h):
-                for c in self._tile_origins(img_w, tile_w, stride_w):
+            for r in axis_tile_starts(img_h, tile_h, stride_h):
+                for c in axis_tile_starts(img_w, tile_w, stride_w):
                     tile_entry = entry.copy()
                     tile_entry.update(_tile_row=r, _tile_col=c, _source_h=img_h, _source_w=img_w)
                     expanded.append(tile_entry)
@@ -188,22 +200,6 @@ class TiledChangeDetectionDataset(ChangeDetectionDataset):
         """Return ``(height, width)`` of a raster without reading pixel data."""
         with rio.open(path) as src:
             return src.height, src.width
-
-    @staticmethod
-    def _tile_origins(source: int, tile: int, stride: int) -> list[int]:
-        """Return the sorted, deduplicated tile-origin offsets covering *source*.
-
-        Mirrored by ``ChangeDetectionChangeFormer._axis_tile_starts`` so the
-        model can reconstruct tile positions from ``source_height`` /
-        ``source_width`` alone — keep both implementations in sync.
-        """
-        if source <= tile:
-            return [0]
-        starts = list(range(0, (source - tile) + 1, stride))
-        last = source - tile
-        if last not in starts:
-            starts.append(last)
-        return sorted(set(starts))
 
     def _apply_tile_crop(self, sample: dict, data: dict) -> dict:
         """Crop spatial tensors and adjust the GeoTIFF profile for a tile.
@@ -255,7 +251,7 @@ class TiledChangeDetectionDataset(ChangeDetectionDataset):
     # ------------------------------------------------------------------
 
     def _build_cell_grid_index(self, files: list[dict[str, Any]]) -> None:
-        """Build a ``(grid_row, grid_col) → [file_entry, …]`` lookup."""
+        """Build a ``(grid_x, grid_y) → [file_entry, …]`` lookup."""
         index: dict[tuple[int, int], list[dict[str, Any]]] = defaultdict(list)
         for entry in files:
             rc = self._parse_cell_id(entry["cell_id"])
@@ -269,7 +265,7 @@ class TiledChangeDetectionDataset(ChangeDetectionDataset):
 
     @staticmethod
     def _parse_cell_id(cell_id: str) -> tuple[int, int] | None:
-        """Parse a ``"ROW_COL"`` cell_id into ``(row, col)`` integers."""
+        """Parse an ``"X_Y"`` cell_id into ``(x, y)`` integers."""
         try:
             parts = str(cell_id).split("_")
             return int(parts[0]), int(parts[1])
@@ -280,7 +276,11 @@ class TiledChangeDetectionDataset(ChangeDetectionDataset):
     def _get_neighbor_slices(
         buf: int, h: int, w: int,
     ) -> dict[tuple[int, int], tuple[slice, slice, slice, slice]]:
-        """Return source/destination slice pairs for each of the 8 neighbours."""
+        """Return ``(dx, dy) → (dst_rows, dst_cols, src_rows, src_cols)`` for the 8 neighbours.
+
+        ``dx > 0`` is east (right of the cell), ``dy > 0`` is north (above the
+        cell, i.e. lower array row indices).
+        """
         cr_dst = slice(buf, buf + w)
         cr_src = slice(0, w)
         rr_dst = slice(buf, buf + h)
@@ -307,14 +307,43 @@ class TiledChangeDetectionDataset(ChangeDetectionDataset):
             return None
         neighbors: list[dict[str, Any]] = self._cell_grid_index.get(neighbor_rc, [])
         for c in neighbors:
-            if (c["beam"] == current_entry["beam"]
-                    and c["sat_pass"] == current_entry["sat_pass"]
-                    and c["group_id_pre"] == current_entry["group_id_pre"]
-                    and c["group_id_post"] == current_entry["group_id_post"]):
+            if all(c[k] == current_entry[k] for k in self._neighbor_match_keys):
                 path = c.get(image_key)
                 if path is not None and Path(str(path)).exists():
                     return str(path)
         return None
+
+    def _fill_ring_from_neighbors(
+        self,
+        data: dict[str, Any],
+        expanded: dict[str, np.ndarray],
+        orig_h: int,
+        orig_w: int,
+        dtype: np.dtype,
+    ) -> None:
+        """Overwrite, in place, the buffer ring of each ``expanded[image_key]`` with neighbour pixels.
+
+        A neighbour is used only when **every** key of *expanded* is available
+        and readable for it, so the rasters stay consistent (e.g. pre and post).
+        """
+        rc = self._parse_cell_id(data["cell_id"])
+        if rc is None:
+            return
+        x, y = rc
+        slices = self._get_neighbor_slices(self._predict_overlap_buffer, orig_h, orig_w)
+        for (dx, dy), (dst_r, dst_c, src_r, src_c) in slices.items():
+            nb_rc = (x + dx, y + dy)
+            paths = {key: self._find_neighbor_path(data, nb_rc, key) for key in expanded}
+            if any(path is None for path in paths.values()):
+                continue
+            arrays = {
+                key: self._read_neighbor_array(path, nb_rc, key, dtype=dtype)
+                for key, path in paths.items()
+            }
+            if any(arr is None for arr in arrays.values()):
+                continue
+            for key, exp in expanded.items():
+                exp[:, dst_r, dst_c] = arrays[key][:exp.shape[0], src_r, src_c]
 
     def _load_image_with_buffer(
         self,
@@ -340,24 +369,9 @@ class TiledChangeDetectionDataset(ChangeDetectionDataset):
 
         exp_pre = self._expand_center(center_pre, buf, no_data)
         exp_post = self._expand_center(center_post, buf, no_data)
-
-        rc = self._parse_cell_id(data["cell_id"])
-        if rc is not None:
-            r, c_idx = rc
-            for (dr, dc), (dst_r, dst_c, src_r, src_c) in (
-                self._get_neighbor_slices(buf, orig_h, orig_w).items()
-            ):
-                nb_rc = (r + dr, c_idx + dc)
-                pre_path = self._find_neighbor_path(data, nb_rc, "image_pre")
-                post_path = self._find_neighbor_path(data, nb_rc, "image")
-                if pre_path is None or post_path is None:
-                    continue
-                n_pre = self._read_neighbor_array(pre_path, nb_rc, "image_pre")
-                n_post = self._read_neighbor_array(post_path, nb_rc, "image")
-                if n_pre is None or n_post is None:
-                    continue
-                exp_pre[:, dst_r, dst_c] = n_pre[:, src_r, src_c]
-                exp_post[:, dst_r, dst_c] = n_post[:, src_r, src_c]
+        self._fill_ring_from_neighbors(
+            data, {"image_pre": exp_pre, "image": exp_post}, orig_h, orig_w, dtype=np.int16,
+        )
 
         common = torch.from_numpy((exp_pre[0] == 1) & (exp_post[0] == 1)).unsqueeze(0)
         return (
@@ -443,21 +457,7 @@ class TiledChangeDetectionDataset(ChangeDetectionDataset):
 
         _, orig_h, orig_w = center.shape
         exp = self._expand_center(center[:1], buf, fill_value)
-
-        rc = self._parse_cell_id(data["cell_id"])
-        if rc is not None:
-            r, c_idx = rc
-            for (dr, dc), (dst_r, dst_c, src_r, src_c) in (
-                self._get_neighbor_slices(buf, orig_h, orig_w).items()
-            ):
-                nb_rc = (r + dr, c_idx + dc)
-                nb_path = self._find_neighbor_path(data, nb_rc, image_key)
-                if nb_path is None:
-                    continue
-                n_arr = self._read_neighbor_array(nb_path, nb_rc, image_key, dtype=np.int32)
-                if n_arr is None:
-                    continue
-                exp[:, dst_r, dst_c] = n_arr[:1, src_r, src_c]
+        self._fill_ring_from_neighbors(data, {image_key: exp}, orig_h, orig_w, dtype=np.int32)
 
         name = Path(str(path)).name if path is not None else f"no_{image_key}"
         return torch.from_numpy(exp).float(), name
@@ -486,9 +486,8 @@ class TiledChangeDetectionDataset(ChangeDetectionDataset):
     ) -> np.ndarray | None:
         """Read a neighbouring cell's raster, returning ``None`` on failure.
 
-        Centralises the best-effort error handling shared by
-        :meth:`_load_image_with_buffer` and
-        :meth:`_load_static_raster_with_buffer`: a single missing/corrupt
+        Centralises the best-effort error handling used by
+        :meth:`_fill_ring_from_neighbors`: a single missing/corrupt
         neighbour file only skips that one buffer cell instead of failing
         the whole sample.
         """

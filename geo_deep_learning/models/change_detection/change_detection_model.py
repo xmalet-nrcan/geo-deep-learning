@@ -13,11 +13,11 @@ from geo_deep_learning.models.change_detection.signed_difference import SignedDi
 from geo_deep_learning.models.change_detection.sub_models.changeformer.original_change_former import (
     ChangeFormerV5, ChangeFormerV6, ChangeFormerV7,
 )
-from geo_deep_learning.models.change_detection.sub_models.hdanet import HDANetBase, HDANetLarge, HDANetSmall
-from geo_deep_learning.models.change_detection.sub_models.changemask import ChangeMask18, ChangeMask34, ChangeMask50
 from geo_deep_learning.models.change_detection.sub_models.changestar2 import (
     ChangeStar2Base, ChangeStar2Large, ChangeStar2Small,
 )
+from geo_deep_learning.models.change_detection.sub_models.changestar_torchgeo import ChangeStarTorchGeo
+from geo_deep_learning.models.change_detection.sub_models.dinov3_cd import DINOv3ChangeDetection
 from geo_deep_learning.models.change_detection.sub_models.segformer_cd import (
     SegFormerChangeDetection,
     SegFormerChangeDetectionB0,
@@ -43,18 +43,13 @@ _MODEL_REGISTRY: dict[str, Callable[..., torch.nn.Module]] = {
     "changeformer_5": ChangeFormerV5,
     "changeformer_6": ChangeFormerV6,
     "changeformer_7": ChangeFormerV7,
-    "hdanet": HDANetBase,
-    "hdanet_small": HDANetSmall,
-    "hdanet_base": HDANetBase,
-    "hdanet_large": HDANetLarge,
-    "changemask": ChangeMask18,
-    "changemask_18": ChangeMask18,
-    "changemask_34": ChangeMask34,
-    "changemask_50": ChangeMask50,
     "changestar2": ChangeStar2Base,
     "changestar2_small": ChangeStar2Small,
     "changestar2_base": ChangeStar2Base,
     "changestar2_large": ChangeStar2Large,
+    # ChangeStar(FarSeg) from torchgeo (ICCV 2021). Single output head:
+    # use deep_supervision: false and use_dfa: false (see sub_models/changestar_torchgeo.py).
+    "changestar_farseg": ChangeStarTorchGeo,
     # SegFormer (siamese MiT encoder + MLP decoder). "segformer" uses the
     # ``encoder`` kwarg (default mit_b2); the suffixed keys pin the encoder.
     "segformer": SegFormerChangeDetection,
@@ -64,6 +59,9 @@ _MODEL_REGISTRY: dict[str, Callable[..., torch.nn.Module]] = {
     "segformer_b3": SegFormerChangeDetectionB3,
     "segformer_b4": SegFormerChangeDetectionB4,
     "segformer_b5": SegFormerChangeDetectionB5,
+    # Siamese DINOv3 ViT-L/16 (SAT-493M) + MultiLevelNeck + UperNet
+    # (see sub_models/dinov3_cd.py for the weights file).
+    "dinov3": DINOv3ChangeDetection,
 }
 
 
@@ -96,7 +94,7 @@ class ChangeDetectionModel(BaseSegmentationModel):
 
         Args:
             change_detection_model: Model variant key (see ``_MODEL_REGISTRY``, e.g.
-                'changeformer_7', 'hdanet', 'changestar2', 'segformer_b2').
+                'changeformer_7', 'changestar_farseg', 'changestar2', 'segformer_b2').
             in_channels: Number of *data-only* input channels (excluding metadata bands).
             out_channels: Number of output classes.
             use_metadata_film: If True, create a FiLM conditioner for metadata.
@@ -189,7 +187,7 @@ class ChangeDetectionModel(BaseSegmentationModel):
 
         Args:
             change_detection_model: Registry key selecting the backbone
-                (see ``_MODEL_REGISTRY``, e.g. 'changeformer_6', 'hdanet_large').
+                (see ``_MODEL_REGISTRY``, e.g. 'changeformer_6', 'changestar2_large').
             in_channels: Number of encoder input channels (post signed-difference concat).
             out_channels: Number of output classes.
             **kwargs: Extra keyword arguments forwarded to the backbone constructor,
@@ -306,10 +304,6 @@ if __name__ == '__main__':
     # Without any conditioning
     model = ChangeDetectionModel(change_detection_model='changeformer_6', in_channels=9, out_channels=2)
     _print_output_shape("Without extras", model(x1, x2))
-
-    # HDANet backbone
-    model_hda = ChangeDetectionModel(change_detection_model='hdanet', in_channels=9, out_channels=2)
-    _print_output_shape("HDANet", model_hda(x1_sm, x2_sm))
 
     # SegFormer backbone
     model_seg = ChangeDetectionModel(change_detection_model='segformer_b0', in_channels=9, out_channels=2)

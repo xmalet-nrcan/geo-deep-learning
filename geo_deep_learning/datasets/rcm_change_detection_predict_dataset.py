@@ -5,7 +5,9 @@ pair_id, pre_input_file, event_id, …) and the metadata returned.
 All spatial-context buffer and tiling logic is inherited from the base class.
 """
 import logging
-from typing import Any, List, Optional
+from typing import Any
+
+import pandas as pd
 
 from geo_deep_learning.datasets.rcm_change_detection_dataset import (
     Beams,
@@ -16,6 +18,16 @@ from geo_deep_learning.datasets.rcm_change_detection_dataset import (
 logger = logging.getLogger(__name__)
 
 
+def _as_int(value: Any, default: int = -1) -> int:
+    """``int(value)``, or *default* for a missing CSV cell (None / NaN / NaT)."""
+    return default if pd.isna(value) else int(value)
+
+
+def _as_str(value: Any, default: str = "") -> str:
+    """``str(value)``, or *default* for a missing CSV cell (None / NaN / NaT)."""
+    return default if pd.isna(value) else str(value)
+
+
 class RCMChangeDetectionOnPredictDataset(RCMChangeDetectionDataset):
     """Predict-time dataset with optional spatial context from neighbouring grid cells.
 
@@ -23,30 +35,6 @@ class RCMChangeDetectionOnPredictDataset(RCMChangeDetectionDataset):
     Differs only in the CSV schema used by :meth:`_build_raw_file_list` and in
     the metadata keys returned by :meth:`_get_metadata`.
     """
-
-    def __init__(
-        self,
-        csv_root_folder: str,
-        patches_root_folder: str,
-        split_or_csv_file_name: str = None,
-        norm_stats: dict[str, list[float]] | None = None,
-        bands: Optional[List[int]] = None,
-        band_names: Optional[List[str]] = None,
-        satellite_pass: Optional[str | SatellitePass] = None,
-        beams: Optional[List[str]] = None,
-        dataset_years: Optional[list[int]] = None,
-        separate_metadata: bool = True,
-        tile_size: tuple[int, int] | None = None,
-        tile_stride: tuple[int, int] | None = None,
-        predict_overlap_buffer: int = 0,
-    ) -> None:
-        super().__init__(
-            csv_root_folder, patches_root_folder, split_or_csv_file_name,
-            norm_stats, bands, band_names, satellite_pass, beams,
-            dataset_years, separate_metadata=separate_metadata,
-            tile_size=tile_size, tile_stride=tile_stride,
-            predict_overlap_buffer=predict_overlap_buffer,
-        )
 
     # ------------------------------------------------------------------
     # Predict CSV schema
@@ -108,16 +96,16 @@ class RCMChangeDetectionOnPredictDataset(RCMChangeDetectionDataset):
     def _get_metadata(self, data: dict[str, Any]) -> dict[str, Any]:
         """Metadata specific to the predict CSV schema."""
         return {
-            "pair_id": int(data["pair_id"]) if data["pair_id"] is not None else -1,
-            "event_id": int(data["event_id"]) if data["event_id"] is not None else -1,
-            "event_start_date": str(data["event_start_date"]) if data["event_start_date"] is not None else "",
-            "event_end_date": str(data["event_end_date"]) if data["event_end_date"] is not None else "",
+            "pair_id": _as_int(data["pair_id"]),
+            "event_id": _as_int(data["event_id"]),
+            "event_start_date": _as_str(data["event_start_date"]),
+            "event_end_date": _as_str(data["event_end_date"]),
             "beam": data["beam"].name if isinstance(data["beam"], Beams) else str(data["beam"]),
             "sat_pass": "ASC" if data["sat_pass"] == SatellitePass.ASCENDING else "DESC",
-            "group_id_pre": int(data["group_id_pre"]) if data["group_id_pre"] is not None else -1,
-            "group_id_post": int(data["group_id_post"]) if data["group_id_post"] is not None else -1,
-            "group_date_pre": str(data["group_date_pre"]) if data["group_date_pre"] is not None else "",
-            "group_date_post": str(data["group_date_post"]) if data["group_date_post"] is not None else "",
+            "group_id_pre": _as_int(data["group_id_pre"]),
+            "group_id_post": _as_int(data["group_id_post"]),
+            "group_date_pre": _as_str(data["group_date_pre"]),
+            "group_date_post": _as_str(data["group_date_post"]),
             "output_name": str(data["output_name"]),
         }
 
