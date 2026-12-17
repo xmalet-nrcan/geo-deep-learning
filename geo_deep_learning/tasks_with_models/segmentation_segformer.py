@@ -12,10 +12,12 @@ import torch
 from kornia.augmentation import AugmentationSequential
 from lightning.pytorch import LightningModule, Trainer
 from lightning.pytorch.cli import LRSchedulerCallable, OptimizerCallable
+from segmentation_models_pytorch.losses import SoftCrossEntropyLoss
 from torch import Tensor
 from torchmetrics.segmentation import MeanIoU
 from torchmetrics.wrappers import ClasswiseWrapper
 
+from geo_deep_learning.models.heads.segmentation_head import SegmentationOutput
 from geo_deep_learning.models.segmentation.segformer import SegFormerSegmentationModel
 from geo_deep_learning.tools.visualization import visualize_prediction
 from geo_deep_learning.utils.models import load_weights_from_checkpoint
@@ -73,6 +75,8 @@ class SegmentationSegformer(LightningModule):
 
         self.class_colors = class_colors
         self.threshold = 0.5
+        self.ce_loss = SoftCrossEntropyLoss(smooth_factor=0.1, ignore_index=255)
+        self.aux_weight = {"s4": 0.4, "s3": 0.3, "s2": 0.2}
 
         num_classes = num_classes + 1 if num_classes == 1 else num_classes
         self.iou_metric = MeanIoU(
@@ -199,21 +203,34 @@ class SegmentationSegformer(LightningModule):
 
         return [optimizer], [{"scheduler": scheduler, **self.scheduler_config}]
 
-    def forward(self, image: Tensor) -> Tensor:
+    def forward(self, image: Tensor) -> SegmentationOutput:
         """Forward pass."""
         return self.model(image)
 
-    def on_before_batch_transfer(
+    def on_after_batch_transfer(
         self,
         batch: dict[str, Any],
         dataloader_idx: int,  # noqa: ARG002
     ) -> dict[str, Any]:
-        """On before batch transfer."""
-        if self.trainer.training:
-            aug = self._apply_aug()
-            transformed = aug({"image": batch["image"], "mask": batch["mask"]})
-            batch.update(transformed)
+        """On after batch transfer."""
+        if not self.trainer.training:
+            return batch
+        device = batch["image"].device
+        aug = self._apply_aug()
+        batch_aug = aug({"image": batch["image"], "mask": batch["mask"]})
+        for key in ["image", "mask"]:
+            if key in batch_aug:
+                batch[key] = batch_aug[key].to(device, non_blocking=True)
         return batch
+
+    def _compute_loss(self, logits: Tensor, target: Tensor) -> Tensor:
+        target = target.squeeze(1).long()
+        segmentation_loss = self.loss(logits, target)
+        try:
+            cross_entropy_loss = self.ce_loss(logits, target)
+        except ValueError:
+            cross_entropy_loss = self.ce_loss(logits, target.unsqueeze(1).float())
+        return segmentation_loss + cross_entropy_loss
 
     def training_step(
         self,
@@ -224,9 +241,15 @@ class SegmentationSegformer(LightningModule):
         x = batch["image"]
         y = batch["mask"]
         batch_size = x.shape[0]
-        y = y.squeeze(1).long()
-        y_hat = self(x)
-        loss = self.loss(y_hat, y)
+        outputs = self(x)
+        main_loss = self._compute_loss(outputs.out, y)
+
+        aux_loss = torch.zeros((), device=x.device, dtype=main_loss.dtype)
+        aux = outputs.aux or {}
+        for key, weight in self.aux_weight.items():
+            if weight and key in aux:
+                aux_loss += weight * self._compute_loss(aux[key], y)
+        loss = main_loss + aux_loss
 
         self.log(
             "train_loss",
@@ -237,7 +260,7 @@ class SegmentationSegformer(LightningModule):
             on_step=False,
             on_epoch=True,
             sync_dist=True,
-            rank_zero_only=True,
+            rank_zero_only=False,
         )
 
         return loss
@@ -251,9 +274,9 @@ class SegmentationSegformer(LightningModule):
         x = batch["image"]
         y = batch["mask"]
         batch_size = x.shape[0]
-        y = y.squeeze(1).long()
-        y_hat = self(x)
-        loss = self.loss(y_hat, y)
+        outputs = self(x)
+        loss = self._compute_loss(outputs.out, y)
+
         self.log(
             "val_loss",
             loss,
@@ -263,12 +286,12 @@ class SegmentationSegformer(LightningModule):
             on_step=False,
             on_epoch=True,
             sync_dist=True,
-            rank_zero_only=True,
+            rank_zero_only=False,
         )
         if self.num_classes == 1:
-            y_hat = (y_hat.sigmoid().squeeze(1) > self.threshold).long()
+            y_hat = (outputs.out.sigmoid().squeeze(1) > self.threshold).long()
         else:
-            y_hat = y_hat.softmax(dim=1).argmax(dim=1)
+            y_hat = outputs.out.softmax(dim=1).argmax(dim=1)
 
         return y_hat
 
@@ -281,17 +304,14 @@ class SegmentationSegformer(LightningModule):
         x = batch["image"]
         y = batch["mask"]
         batch_size = x.shape[0]
-        y = y.squeeze(1).long()
-        y_hat = self(x)
-        loss = self.loss(y_hat, y)
-
+        outputs = self(x)
+        loss = self._compute_loss(outputs.out, y)
         if self.num_classes == 1:
-            y_hat = (y_hat.sigmoid().squeeze(1) > self.threshold).long()
+            y_hat = (outputs.out.sigmoid().squeeze(1) > self.threshold).long()
         else:
-            y_hat = y_hat.softmax(dim=1).argmax(dim=1)
+            y_hat = outputs.out.softmax(dim=1).argmax(dim=1)
 
         metrics = self.iou_classwise_metric(y_hat, y)
-        self.iou_classwise_metric.reset()
         metrics["test_loss"] = loss
 
         if self._total_samples_visualized < self.max_samples:
@@ -312,7 +332,9 @@ class SegmentationSegformer(LightningModule):
             prog_bar=False,
             logger=True,
             on_step=False,
-            rank_zero_only=True,
+            on_epoch=True,
+            sync_dist=True,
+            rank_zero_only=False,
         )
 
     def _log_visualizations(  # noqa: PLR0913
@@ -324,7 +346,7 @@ class SegmentationSegformer(LightningModule):
         artifact_prefix: str = "val",
         *,
         epoch_suffix: bool = True,
-    ) -> None:
+    ) -> int:
         """
         SegFormer-specific log visualizations.
 
@@ -380,5 +402,6 @@ class SegmentationSegformer(LightningModule):
                 )
         except Exception:
             logger.exception("Error in SegFormer visualization")
+            return 0
         else:
             return num_samples

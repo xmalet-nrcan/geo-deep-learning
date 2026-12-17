@@ -3,12 +3,27 @@
 import logging
 from typing import Any
 
+import torch
 from lightning.pytorch import Trainer, seed_everything
 from lightning.pytorch.cli import ArgsType, LightningCLI
-from lightning.pytorch.loggers import MLFlowLogger
+from lightning.pytorch.loggers import MLFlowLogger, TensorBoardLogger
 
 from geo_deep_learning.config import logging_config  # noqa: F401
 from geo_deep_learning.tools.mlflow_logger import LoggerSaveConfigCallback
+
+torch.set_float32_matmul_precision("medium")
+
+
+def safe_name(name: str) -> str:
+    """Replace invalid MLflow characters in artifact or run names."""
+    return (
+        name.replace("=", "-")
+        .replace(" ", "_")
+        .replace("/", "_")
+        .replace("\\", "_")
+        .replace(":", "-")
+    )
+
 
 logger = logging.getLogger(__name__)
 
@@ -35,12 +50,29 @@ class GeoDeepLearningCLI(LightningCLI):
                 logger.warning("No test dataloader found.")
                 return
             best_model_path = self.trainer.checkpoint_callback.best_model_path
-            test_logger = TestMLFlowLogger(
-                experiment_name=self.trainer.logger._experiment_name,  # noqa: SLF001
-                run_name=self.trainer.logger._run_name,  # noqa: SLF001
-                run_id=self.trainer.logger.run_id,
-                save_dir=self.trainer.logger.save_dir,
-            )
+            logger.info("Testing best model from path: %s", best_model_path)
+
+            if isinstance(self.trainer.logger, MLFlowLogger):
+                test_logger = TestMLFlowLogger(
+                    experiment_name=safe_name(
+                        self.trainer.logger._experiment_name,  # noqa: SLF001
+                    ),
+                    run_name=safe_name(str(self.trainer.logger.tags["mlflow.runName"])),
+                    run_id=safe_name(str(self.trainer.logger.version)),
+                    save_dir=self.trainer.logger.save_dir,
+                )
+            elif isinstance(self.trainer.logger, TensorBoardLogger):
+                test_logger = TensorBoardLogger(
+                    save_dir=self.trainer.logger.save_dir,
+                    name=self.trainer.logger.name,
+                    version=self.trainer.logger.version,
+                    prefix="test_",
+                )
+            else:
+                msg = (
+                    f"Unsupported logger type for testing: {type(self.trainer.logger)}"
+                )
+                raise TypeError(msg)
 
             test_trainer = Trainer(
                 devices=1,
@@ -50,14 +82,17 @@ class GeoDeepLearningCLI(LightningCLI):
             )
             best_model = self.model.__class__.load_from_checkpoint(
                 best_model_path,
-                weights_from_checkpoint_path=None,
+                weights_from_checkpoint_path=best_model_path,
                 strict=True,
             )
+
             test_trainer.test(
                 model=best_model,
                 dataloaders=test_dataloader,
             )
-            self.trainer.logger.log_hyperparams({"best_model_path": best_model_path})
+            self.trainer.logger.log_hyperparams(
+                {"best_model_path": safe_name(best_model_path)}
+            )
             logger.info("Test metrics logged successfully to all loggers.")
         self.trainer.strategy.barrier()
 
@@ -72,6 +107,7 @@ def main(args: ArgsType = None) -> None:
         auto_configure_optimizers=False,
         args=args,
     )
+
     if cli.trainer.is_global_zero:
         logger.info("Done!")
 
