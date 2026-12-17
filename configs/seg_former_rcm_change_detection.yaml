@@ -107,11 +107,12 @@ model:
 
 
 data:
-  class_path: datamodules.rcm_change_detection_one_output_datamodule.RcmChangeDetectionOneOutputDataModule
+  class_path: datamodules.rcm_change_detection_datamodule.RcmChangeDetectionDataModule
   init_args:
+    # Pre and post concatenated along channels for the single-input SegFormer.
+    dataset_class: datasets.rcm_change_detection_dataset_merge_pre_post.RCMChangeDetectionDatasetMergePrePost
     batch_size: 16
     num_workers: 10
-    data_type_max: 1
     patch_size:
     - 256
     - 256

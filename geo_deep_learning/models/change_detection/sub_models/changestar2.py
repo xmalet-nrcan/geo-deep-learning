@@ -32,42 +32,14 @@ from __future__ import annotations
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
+# timm (already used by encoders/mix_transformer) replaces ever.module.LayerNorm2d;
+# same parameter names (weight/bias) and eps=1e-6, so checkpoints are unchanged.
+from timm.layers import DropPath, LayerNorm2d
 
 
 # ═══════════════════════════════════════════════════════════════════════════
 # 1. BUILDING BLOCKS
 # ═══════════════════════════════════════════════════════════════════════════
-
-class LayerNorm2d(nn.Module):
-    """Channel-wise LayerNorm for 2D feature maps (replaces ever.module.LayerNorm2d)."""
-
-    def __init__(self, dim: int, eps: float = 1e-6) -> None:
-        super().__init__()
-        self.weight = nn.Parameter(torch.ones(dim))
-        self.bias = nn.Parameter(torch.zeros(dim))
-        self.eps = eps
-
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
-        u = x.mean(1, keepdim=True)
-        s = (x - u).pow(2).mean(1, keepdim=True)
-        x = (x - u) / torch.sqrt(s + self.eps)
-        return self.weight[:, None, None] * x + self.bias[:, None, None]
-
-
-class DropPath(nn.Module):
-    """Stochastic Depth (replaces timm.layers.DropPath)."""
-
-    def __init__(self, drop_prob: float = 0.0) -> None:
-        super().__init__()
-        self.drop_prob = drop_prob
-
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
-        if not self.training or self.drop_prob == 0.0:
-            return x
-        keep = 1.0 - self.drop_prob
-        mask = torch.rand(x.shape[0], 1, 1, 1, device=x.device, dtype=x.dtype) < keep
-        return x / keep * mask
-
 
 class ConvNeXtBlock(nn.Module):
     """ConvNeXt Block — from the ChangeStar2.5 paper.

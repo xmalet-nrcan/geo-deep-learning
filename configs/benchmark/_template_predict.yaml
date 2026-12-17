@@ -24,7 +24,7 @@ model:
   class_path: tasks_with_models.change_detection_changeformer.ChangeDetectionChangeFormer
   init_args:
     # --- Architecture : DOIT matcher l'entraînement (vérifié vs hparams du checkpoint) ---
-    change_detection_model: "TODO"   # changestar2 | changestar2_base | changeformer_7 | hdanet | ...
+    change_detection_model: "TODO"   # changestar2 | changestar2_base | changeformer_7 | changestar_farseg | ...
     num_classes: 1
     use_metadata_film: true          # TODO ; true ⇒ data.separate_metadata: true
     film_embed_dim: 8                # TODO

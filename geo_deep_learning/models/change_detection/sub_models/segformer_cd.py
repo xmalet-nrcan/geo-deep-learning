@@ -16,7 +16,7 @@ Architecture:
          - ``"signed_diff"``:          ``f1 - f2``
     3. SegFormer all-MLP decoder on the fused features.
 
-Interface (identical to ChangeFormerV6/V7, HDANet, ChangeStar2, ...)::
+Interface (identical to ChangeFormerV6/V7, ChangeStar2, ...)::
 
     forward(x1, x2) -> list[Tensor]  # [p_c4, p_c3, p_c2, p_c1, final]
 
