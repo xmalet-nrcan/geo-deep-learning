@@ -1,4 +1,5 @@
-"""Tests for ``scripts/check_benchmark_outputs.py`` (dev plan P8).
+"""
+Tests for ``scripts/check_benchmark_outputs.py`` (dev plan P8).
 
 Outputs are produced by the REAL writer (``ChangeDetectionChangeFormer.on_predict_end``,
 benchmark layout) so the checker is validated against the actual file layout.
@@ -18,12 +19,12 @@ pytest.importorskip("rasterio")
 pytest.importorskip("lightning")
 pytest.importorskip("kornia")
 
-import numpy as np  # noqa: E402, F401
-import rasterio as rio  # noqa: E402
-import yaml  # noqa: E402
-from rasterio.transform import Affine  # noqa: E402
+import numpy as np  # noqa: F401
+import rasterio as rio
+import yaml
+from rasterio.transform import Affine
 
-from tests.test_change_detection_predict_output_layout import (  # noqa: E402
+from tests.test_change_detection_predict_output_layout import (
     EVENT_ID,
     _make_module,
     _per_tile_batch,
@@ -31,7 +32,8 @@ from tests.test_change_detection_predict_output_layout import (  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 _spec = importlib.util.spec_from_file_location(
-    "check_benchmark_outputs", REPO_ROOT / "scripts" / "check_benchmark_outputs.py",
+    "check_benchmark_outputs",
+    REPO_ROOT / "scripts" / "check_benchmark_outputs.py",
 )
 cbo = importlib.util.module_from_spec(_spec)
 sys.modules[_spec.name] = cbo
@@ -46,8 +48,10 @@ ERROR, WARNING, INFO = cbo.ERROR, cbo.WARNING, cbo.INFO
 
 
 def _db_style(batch: dict) -> dict:
-    """Per-cell names carry the DB sat_pass (``Ascending``), merges the dataset one (``ASC``)."""
-    batch["output_name"] = [n.replace("_pass-ASC.tif", "_pass-Ascending.tif") for n in batch["output_name"]]
+    """Explain how database and dataset pass names differ."""
+    batch["output_name"] = [
+        n.replace("_pass-ASC.tif", "_pass-Ascending.tif") for n in batch["output_name"]
+    ]
     return batch
 
 
@@ -68,25 +72,37 @@ def bench(tmp_path: Path) -> dict:
     cfg_dir.mkdir()
     for name, beams in (("m1", ["A"]), ("m2", ["A", "B"])):
         (cfg_dir / f"{name}_predict.yaml").write_text(
-            yaml.safe_dump({
-                "model": {"init_args": {"num_classes": 1}},
-                "data": {"init_args": {"beams": beams}},
-            }),
+            yaml.safe_dump(
+                {
+                    "model": {"init_args": {"num_classes": 1}},
+                    "data": {"init_args": {"beams": beams}},
+                }
+            ),
             encoding="utf-8",
         )
     models_file = cfg_dir / "models.yaml"
     models_file.write_text(
-        yaml.safe_dump({
-            "output_root": str(tmp_path / "out"),
-            "models": [{"name": "m1", "config": "m1_predict.yaml"},
-                       {"name": "m2", "config": "m2_predict.yaml"}],
-        }),
+        yaml.safe_dump(
+            {
+                "output_root": str(tmp_path / "out"),
+                "models": [
+                    {"name": "m1", "config": "m1_predict.yaml"},
+                    {"name": "m2", "config": "m2_predict.yaml"},
+                ],
+            }
+        ),
         encoding="utf-8",
     )
     for model in ("m1", "m2"):
-        _write_outputs(tmp_path, model, [_db_style(_per_tile_batch([("C1", 0), ("C2", 1)]))])
-    return {"tmp": tmp_path, "models_file": models_file, "out": tmp_path / "out",
-            "event_dir": tmp_path / "out" / "m1" / str(EVENT_ID)}
+        _write_outputs(
+            tmp_path, model, [_db_style(_per_tile_batch([("C1", 0), ("C2", 1)]))]
+        )
+    return {
+        "tmp": tmp_path,
+        "models_file": models_file,
+        "out": tmp_path / "out",
+        "event_dir": tmp_path / "out" / "m1" / str(EVENT_ID),
+    }
 
 
 def _run(bench: dict, **kwargs) -> tuple[list, list]:
@@ -99,7 +115,11 @@ def _levels(findings, level: str) -> list[str]:
 
 
 def _cell_name(event_dir: Path, cell: str = "C1") -> Path:
-    return next(p for p in event_dir.iterdir() if f"_cell-{cell}_" in p.name and not p.name.endswith("_prob.tif"))
+    return next(
+        p
+        for p in event_dir.iterdir()
+        if f"_cell-{cell}_" in p.name and not p.name.endswith("_prob.tif")
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -108,7 +128,9 @@ def _cell_name(event_dir: Path, cell: str = "C1") -> Path:
 
 
 def test_constants_match_writer() -> None:
-    from geo_deep_learning.datasets.rcm_change_detection_dataset import NO_DATA  # noqa: PLC0415
+    from geo_deep_learning.datasets.rcm_change_detection_dataset import (
+        NO_DATA,
+    )
     from geo_deep_learning.tasks_with_models.change_detection_changeformer import (  # noqa: PLC0415
         BENCHMARK_LATEST_MANIFEST,
         BENCHMARK_RUNS_DIRNAME,
@@ -124,17 +146,38 @@ def test_constants_match_writer() -> None:
 @pytest.mark.parametrize(
     ("name", "cell", "beam", "sat_pass", "prob"),
     [
-        ("event-42_start-20250701_end_20250725_pre-g1-20250620_post-g3-20250710_cell-C1_beam-A_pass-ASC.tif",
-         "C1", "A", "ASC", False),
-        ("event-42_start-20250701_end_NA_pre-g1-20250620_post-g3-20250710_cell-12_34_beam-B_pass-Ascending_prob.tif",
-         "12_34", "B", "Ascending", True),
-        ("event-42_start-20250701_end_20250725_pre-g1-20250620_post-g3-20250710_beam-A_pass-DESC.tif",
-         None, "A", "DESC", False),
+        (
+            "event-42_start-20250701_end_20250725_pre-g1-20250620_post-g3-20250710_cell-C1_beam-A_pass-ASC.tif",
+            "C1",
+            "A",
+            "ASC",
+            False,
+        ),
+        (
+            "event-42_start-20250701_end_NA_pre-g1-20250620_post-g3-20250710_cell-12_34_beam-B_pass-Ascending_prob.tif",
+            "12_34",
+            "B",
+            "Ascending",
+            True,
+        ),
+        (
+            "event-42_start-20250701_end_20250725_pre-g1-20250620_post-g3-20250710_beam-A_pass-DESC.tif",
+            None,
+            "A",
+            "DESC",
+            False,
+        ),
     ],
 )
 def test_parse_name(name, cell, beam, sat_pass, prob) -> None:
     out = cbo.parse_name("42", name)
-    assert (out.event, out.cell, out.beam, out.sat_pass, out.is_prob) == ("42", cell, beam, sat_pass, prob)
+    assert (out.event, out.cell, out.beam, out.sat_pass, out.is_prob) == (
+        "42",
+        cell,
+        beam,
+        sat_pass,
+        prob,
+    )
     assert cbo.parse_name("42", "merged_all.tif") is None
 
 
@@ -175,28 +218,50 @@ def test_missing_prob_and_merged(bench) -> None:
 
 def test_orphan_prob_and_stale_merged(bench) -> None:
     ev = bench["event_dir"]
-    for p in [p for p in ev.iterdir() if "_cell-C2_" in p.name and not p.name.endswith("_prob.tif")]:
+    for p in [
+        p
+        for p in ev.iterdir()
+        if "_cell-C2_" in p.name and not p.name.endswith("_prob.tif")
+    ]:
         p.unlink()
-    for p in [p for p in ev.iterdir() if "_cell-" in p.name and not p.name.endswith("_prob.tif")]:
+    for p in [
+        p
+        for p in ev.iterdir()
+        if "_cell-" in p.name and not p.name.endswith("_prob.tif")
+    ]:
         p.unlink()  # C1 class too → merged without any per-cell class raster
     findings, _ = _run(bench, names=["m1"], rasters=False)
     assert "class raster missing" in "\n".join(_levels(findings, ERROR))
-    assert "merged raster without any per-cell raster" in "\n".join(_levels(findings, WARNING))
+    assert "merged raster without any per-cell raster" in "\n".join(
+        _levels(findings, WARNING)
+    )
 
 
 def test_beam_filter(bench) -> None:
     # m2 (beams A+B) also predicted beam B; m1 (A only) did not → explained difference
     batch_b = _per_tile_batch([("C1", 0)], gid_post=5)
     batch_b["beam"] = ["B"]
-    batch_b["output_name"] = [n.replace("_beam-A_", "_beam-B_") for n in batch_b["output_name"]]
-    _write_outputs(bench["tmp"], "m2", [_db_style(_per_tile_batch([("C1", 0), ("C2", 1)])), _db_style(batch_b)])
+    batch_b["output_name"] = [
+        n.replace("_beam-A_", "_beam-B_") for n in batch_b["output_name"]
+    ]
+    _write_outputs(
+        bench["tmp"],
+        "m2",
+        [_db_style(_per_tile_batch([("C1", 0), ("C2", 1)])), _db_style(batch_b)],
+    )
     findings, _ = _run(bench)
     assert _levels(findings, ERROR) == []
     assert _levels(findings, WARNING) == []
-    assert any("excluded by the beam/pass filters" in f for f in _levels(findings, INFO))
+    assert any(
+        "excluded by the beam/pass filters" in f for f in _levels(findings, INFO)
+    )
 
     # the same beam-B output in m1 violates its filter
-    _write_outputs(bench["tmp"], "m1", [_db_style(_per_tile_batch([("C1", 0), ("C2", 1)])), _db_style(batch_b)])
+    _write_outputs(
+        bench["tmp"],
+        "m1",
+        [_db_style(_per_tile_batch([("C1", 0), ("C2", 1)])), _db_style(batch_b)],
+    )
     findings, _ = _run(bench)
     assert any("excluded by the model config" in e for e in _levels(findings, ERROR))
 
@@ -249,14 +314,40 @@ def test_raster_content_errors(bench) -> None:
 def test_expected_outputs_from_orchestrator_csv(bench) -> None:
     csv_dir = bench["tmp"] / "csv"
     ev = bench["event_dir"]
-    produced = sorted(p.name for p in ev.iterdir() if "_cell-" in p.name and not p.name.endswith("_prob.tif"))
+    produced = sorted(
+        p.name
+        for p in ev.iterdir()
+        if "_cell-" in p.name and not p.name.endswith("_prob.tif")
+    )
     missing = produced[0].replace("_cell-C1_", "_cell-C9_")
-    rows = [*({"event_id": EVENT_ID, "beam": "A", "sat_pass": "Ascending", "output_name": n} for n in produced),
-            {"event_id": EVENT_ID, "beam": "A", "sat_pass": "Ascending", "output_name": missing},
-            {"event_id": EVENT_ID, "beam": "B", "sat_pass": "Ascending", "output_name": "beam_b_filtered.tif"}]
+    rows = [
+        *(
+            {
+                "event_id": EVENT_ID,
+                "beam": "A",
+                "sat_pass": "Ascending",
+                "output_name": n,
+            }
+            for n in produced
+        ),
+        {
+            "event_id": EVENT_ID,
+            "beam": "A",
+            "sat_pass": "Ascending",
+            "output_name": missing,
+        },
+        {
+            "event_id": EVENT_ID,
+            "beam": "B",
+            "sat_pass": "Ascending",
+            "output_name": "beam_b_filtered.tif",
+        },
+    ]
     for model in ("m1", "m2"):
         (csv_dir / model).mkdir(parents=True)
-        with (csv_dir / model / cbo.CSV_FILE_NAME).open("w", encoding="utf-8", newline="") as fh:
+        with (csv_dir / model / cbo.CSV_FILE_NAME).open(
+            "w", encoding="utf-8", newline=""
+        ) as fh:
             writer = csv.DictWriter(fh, fieldnames=list(rows[0]))
             writer.writeheader()
             writer.writerows(rows)
@@ -284,5 +375,7 @@ def test_main_exit_code(bench, capsys) -> None:
 
 
 def test_missing_model_folder(bench) -> None:
-    findings, _ = _run(bench, output_root=str(bench["tmp"] / "elsewhere"), rasters=False)
+    findings, _ = _run(
+        bench, output_root=str(bench["tmp"] / "elsewhere"), rasters=False
+    )
     assert any("output folder not found" in e for e in _levels(findings, ERROR))

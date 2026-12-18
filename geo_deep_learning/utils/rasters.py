@@ -177,7 +177,9 @@ def compute_dataset_all_stats_from_list(
             If 'tile_paths' is empty.
 
     Example:
-        >>> means, stds, mins, maxs = compute_dataset_all_stats_from_list(["tile1.tif", "tile2.tif"])
+        >>> means, stds, mins, maxs = compute_dataset_all_stats_from_list(
+        ...     ["tile1.tif", "tile2.tif"]
+        ... )
         >>> print(means, stds, mins, maxs)
 
     """
@@ -193,7 +195,7 @@ def compute_dataset_all_stats_from_list(
     band_maxs = None
 
     for path in tqdm(tile_paths, desc="Computing global dataset stats"):
-        with rasterio.open(str(path),'r') as src:
+        with rasterio.open(str(path), "r") as src:
             img = src.read().astype(as_type)  # shape (C, H, W)
             nodata_vals = src.nodatavals  # tuple of nodata values per band
 
@@ -221,5 +223,5 @@ def compute_dataset_all_stats_from_list(
 
     # Moyenne et écart-type sécurisés
     means = sum_pixels / total_valid_pixels
-    stds = np.sqrt((sum_sq_pixels / total_valid_pixels) - (means ** 2))
+    stds = np.sqrt((sum_sq_pixels / total_valid_pixels) - (means**2))
     return means.tolist(), stds.tolist(), band_mins.tolist(), band_maxs.tolist()

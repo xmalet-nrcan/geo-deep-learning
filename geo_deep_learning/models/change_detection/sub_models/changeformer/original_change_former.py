@@ -4,8 +4,8 @@ Original code from https://github.com/wgcban/ChangeFormer.git
 
 @INPROCEEDINGS{9883686,
   author={Bandara, Wele Gedara Chaminda and Patel, Vishal M.},
-  booktitle={IGARSS 2022 - 2022 IEEE International Geoscience and Remote Sensing Symposium}, 
-  title={A Transformer-Based Siamese Network for Change Detection}, 
+  booktitle={IGARSS 2022 - 2022 IEEE International Geoscience and Remote Sensing Symposium},
+  title={A Transformer-Based Siamese Network for Change Detection},
   year={2022},
   volume={},
   number={},
@@ -25,84 +25,204 @@ from geo_deep_learning.models.change_detection.sub_models.changeformer.original_
 
 
 class EncoderTransformer(nn.Module):
-    def __init__(self, img_size=256, patch_size=16, in_chans=3, num_classes=2, embed_dims=[64, 128, 256, 512],
-                 num_heads=[1, 2, 4, 8], mlp_ratios=[4, 4, 4, 4], qkv_bias=False, qk_scale=None, drop_rate=0.,
-                 attn_drop_rate=0., drop_path_rate=0., norm_layer=nn.LayerNorm,
-                 depths=[3, 4, 6, 3], sr_ratios=[8, 4, 2, 1]):
+    def __init__(
+        self,
+        img_size=256,
+        patch_size=16,
+        in_chans=3,
+        num_classes=2,
+        embed_dims=[64, 128, 256, 512],
+        num_heads=[1, 2, 4, 8],
+        mlp_ratios=[4, 4, 4, 4],
+        qkv_bias=False,
+        qk_scale=None,
+        drop_rate=0.0,
+        attn_drop_rate=0.0,
+        drop_path_rate=0.0,
+        norm_layer=nn.LayerNorm,
+        depths=[3, 4, 6, 3],
+        sr_ratios=[8, 4, 2, 1],
+    ):
         super().__init__()
         self.num_classes = num_classes
         self.depths = depths
 
         # patch embedding definitions
-        self.patch_embed1 = OverlapPatchEmbed(img_size=img_size, patch_size=7, stride=4, in_chans=in_chans,
-                                              embed_dim=embed_dims[0])
-        self.patch_embed2 = OverlapPatchEmbed(img_size=img_size // 4, patch_size=3, stride=2, in_chans=embed_dims[0],
-                                              embed_dim=embed_dims[1])
-        self.patch_embed3 = OverlapPatchEmbed(img_size=img_size // 8, patch_size=3, stride=2, in_chans=embed_dims[1],
-                                              embed_dim=embed_dims[2])
-        self.patch_embed4 = OverlapPatchEmbed(img_size=img_size // 16, patch_size=3, stride=2, in_chans=embed_dims[2],
-                                              embed_dim=embed_dims[3])
+        self.patch_embed1 = OverlapPatchEmbed(
+            img_size=img_size,
+            patch_size=7,
+            stride=4,
+            in_chans=in_chans,
+            embed_dim=embed_dims[0],
+        )
+        self.patch_embed2 = OverlapPatchEmbed(
+            img_size=img_size // 4,
+            patch_size=3,
+            stride=2,
+            in_chans=embed_dims[0],
+            embed_dim=embed_dims[1],
+        )
+        self.patch_embed3 = OverlapPatchEmbed(
+            img_size=img_size // 8,
+            patch_size=3,
+            stride=2,
+            in_chans=embed_dims[1],
+            embed_dim=embed_dims[2],
+        )
+        self.patch_embed4 = OverlapPatchEmbed(
+            img_size=img_size // 16,
+            patch_size=3,
+            stride=2,
+            in_chans=embed_dims[2],
+            embed_dim=embed_dims[3],
+        )
 
         # main  encoder
-        dpr = [x.item() for x in torch.linspace(0, drop_path_rate, sum(depths))]  # stochastic depth decay rule
+        dpr = [
+            x.item() for x in torch.linspace(0, drop_path_rate, sum(depths))
+        ]  # stochastic depth decay rule
         cur = 0
-        self.block1 = nn.ModuleList([Block(
-            dim=embed_dims[0], num_heads=num_heads[0], mlp_ratio=mlp_ratios[0], qkv_bias=qkv_bias, qk_scale=qk_scale,
-            drop=drop_rate, attn_drop=attn_drop_rate, drop_path=dpr[cur + i], norm_layer=norm_layer,
-            sr_ratio=sr_ratios[0])
-            for i in range(depths[0])])
+        self.block1 = nn.ModuleList(
+            [
+                Block(
+                    dim=embed_dims[0],
+                    num_heads=num_heads[0],
+                    mlp_ratio=mlp_ratios[0],
+                    qkv_bias=qkv_bias,
+                    qk_scale=qk_scale,
+                    drop=drop_rate,
+                    attn_drop=attn_drop_rate,
+                    drop_path=dpr[cur + i],
+                    norm_layer=norm_layer,
+                    sr_ratio=sr_ratios[0],
+                )
+                for i in range(depths[0])
+            ]
+        )
         self.norm1 = norm_layer(embed_dims[0])
         # intra-patch encoder
-        self.patch_block1 = nn.ModuleList([Block(
-            dim=embed_dims[1], num_heads=num_heads[0], mlp_ratio=mlp_ratios[0], qkv_bias=qkv_bias, qk_scale=qk_scale,
-            drop=drop_rate, attn_drop=attn_drop_rate, drop_path=dpr[cur + i], norm_layer=norm_layer,
-            sr_ratio=sr_ratios[0])
-            for i in range(1)])
+        self.patch_block1 = nn.ModuleList(
+            [
+                Block(
+                    dim=embed_dims[1],
+                    num_heads=num_heads[0],
+                    mlp_ratio=mlp_ratios[0],
+                    qkv_bias=qkv_bias,
+                    qk_scale=qk_scale,
+                    drop=drop_rate,
+                    attn_drop=attn_drop_rate,
+                    drop_path=dpr[cur + i],
+                    norm_layer=norm_layer,
+                    sr_ratio=sr_ratios[0],
+                )
+                for i in range(1)
+            ]
+        )
         self.pnorm1 = norm_layer(embed_dims[1])
         # main  encoder
         cur += depths[0]
-        self.block2 = nn.ModuleList([Block(
-            dim=embed_dims[1], num_heads=num_heads[1], mlp_ratio=mlp_ratios[1], qkv_bias=qkv_bias, qk_scale=qk_scale,
-            drop=drop_rate, attn_drop=attn_drop_rate, drop_path=dpr[cur + i], norm_layer=norm_layer,
-            sr_ratio=sr_ratios[1])
-            for i in range(depths[1])])
+        self.block2 = nn.ModuleList(
+            [
+                Block(
+                    dim=embed_dims[1],
+                    num_heads=num_heads[1],
+                    mlp_ratio=mlp_ratios[1],
+                    qkv_bias=qkv_bias,
+                    qk_scale=qk_scale,
+                    drop=drop_rate,
+                    attn_drop=attn_drop_rate,
+                    drop_path=dpr[cur + i],
+                    norm_layer=norm_layer,
+                    sr_ratio=sr_ratios[1],
+                )
+                for i in range(depths[1])
+            ]
+        )
         self.norm2 = norm_layer(embed_dims[1])
         # intra-patch encoder
-        self.patch_block2 = nn.ModuleList([Block(
-            dim=embed_dims[2], num_heads=num_heads[1], mlp_ratio=mlp_ratios[1], qkv_bias=qkv_bias, qk_scale=qk_scale,
-            drop=drop_rate, attn_drop=attn_drop_rate, drop_path=dpr[cur + i], norm_layer=norm_layer,
-            sr_ratio=sr_ratios[1])
-            for i in range(1)])
+        self.patch_block2 = nn.ModuleList(
+            [
+                Block(
+                    dim=embed_dims[2],
+                    num_heads=num_heads[1],
+                    mlp_ratio=mlp_ratios[1],
+                    qkv_bias=qkv_bias,
+                    qk_scale=qk_scale,
+                    drop=drop_rate,
+                    attn_drop=attn_drop_rate,
+                    drop_path=dpr[cur + i],
+                    norm_layer=norm_layer,
+                    sr_ratio=sr_ratios[1],
+                )
+                for i in range(1)
+            ]
+        )
         self.pnorm2 = norm_layer(embed_dims[2])
         # main  encoder
         cur += depths[1]
-        self.block3 = nn.ModuleList([Block(
-            dim=embed_dims[2], num_heads=num_heads[2], mlp_ratio=mlp_ratios[2], qkv_bias=qkv_bias, qk_scale=qk_scale,
-            drop=drop_rate, attn_drop=attn_drop_rate, drop_path=dpr[cur + i], norm_layer=norm_layer,
-            sr_ratio=sr_ratios[2])
-            for i in range(depths[2])])
+        self.block3 = nn.ModuleList(
+            [
+                Block(
+                    dim=embed_dims[2],
+                    num_heads=num_heads[2],
+                    mlp_ratio=mlp_ratios[2],
+                    qkv_bias=qkv_bias,
+                    qk_scale=qk_scale,
+                    drop=drop_rate,
+                    attn_drop=attn_drop_rate,
+                    drop_path=dpr[cur + i],
+                    norm_layer=norm_layer,
+                    sr_ratio=sr_ratios[2],
+                )
+                for i in range(depths[2])
+            ]
+        )
         self.norm3 = norm_layer(embed_dims[2])
         # intra-patch encoder
-        self.patch_block3 = nn.ModuleList([Block(
-            dim=embed_dims[3], num_heads=num_heads[1], mlp_ratio=mlp_ratios[2], qkv_bias=qkv_bias, qk_scale=qk_scale,
-            drop=drop_rate, attn_drop=attn_drop_rate, drop_path=dpr[cur + i], norm_layer=norm_layer,
-            sr_ratio=sr_ratios[2])
-            for i in range(1)])
+        self.patch_block3 = nn.ModuleList(
+            [
+                Block(
+                    dim=embed_dims[3],
+                    num_heads=num_heads[1],
+                    mlp_ratio=mlp_ratios[2],
+                    qkv_bias=qkv_bias,
+                    qk_scale=qk_scale,
+                    drop=drop_rate,
+                    attn_drop=attn_drop_rate,
+                    drop_path=dpr[cur + i],
+                    norm_layer=norm_layer,
+                    sr_ratio=sr_ratios[2],
+                )
+                for i in range(1)
+            ]
+        )
         self.pnorm3 = norm_layer(embed_dims[3])
         # main  encoder
         cur += depths[2]
-        self.block4 = nn.ModuleList([Block(
-            dim=embed_dims[3], num_heads=num_heads[3], mlp_ratio=mlp_ratios[3], qkv_bias=qkv_bias, qk_scale=qk_scale,
-            drop=drop_rate, attn_drop=attn_drop_rate, drop_path=dpr[cur + i], norm_layer=norm_layer,
-            sr_ratio=sr_ratios[3])
-            for i in range(depths[3])])
+        self.block4 = nn.ModuleList(
+            [
+                Block(
+                    dim=embed_dims[3],
+                    num_heads=num_heads[3],
+                    mlp_ratio=mlp_ratios[3],
+                    qkv_bias=qkv_bias,
+                    qk_scale=qk_scale,
+                    drop=drop_rate,
+                    attn_drop=attn_drop_rate,
+                    drop_path=dpr[cur + i],
+                    norm_layer=norm_layer,
+                    sr_ratio=sr_ratios[3],
+                )
+                for i in range(depths[3])
+            ]
+        )
         self.norm4 = norm_layer(embed_dims[3])
 
         self.apply(self._init_weights)
 
     def _init_weights(self, m):
         if isinstance(m, nn.Linear):
-            trunc_normal_(m.weight, std=.02)
+            trunc_normal_(m.weight, std=0.02)
             if isinstance(m, nn.Linear) and m.bias is not None:
                 nn.init.constant_(m.bias, 0)
         elif isinstance(m, nn.LayerNorm):
@@ -114,7 +234,6 @@ class EncoderTransformer(nn.Module):
             m.weight.data.normal_(0, math.sqrt(2.0 / fan_out))
             if m.bias is not None:
                 m.bias.data.zero_()
-
 
     def reset_drop_path(self, drop_path_rate):
         dpr = [x.item() for x in torch.linspace(0, drop_path_rate, sum(self.depths))]
@@ -193,8 +312,7 @@ class EncoderTransformer(nn.Module):
 
 
 class OverlapPatchEmbed(nn.Module):
-    """ Image to Patch Embedding
-    """
+    """Image to Patch Embedding"""
 
     def __init__(self, img_size=224, patch_size=7, stride=4, in_chans=3, embed_dim=768):
         super().__init__()
@@ -205,15 +323,20 @@ class OverlapPatchEmbed(nn.Module):
         self.patch_size = patch_size
         self.H, self.W = img_size[0] // patch_size[0], img_size[1] // patch_size[1]
         self.num_patches = self.H * self.W
-        self.proj = nn.Conv2d(in_chans, embed_dim, kernel_size=patch_size, stride=stride,
-                              padding=(patch_size[0] // 2, patch_size[1] // 2))
+        self.proj = nn.Conv2d(
+            in_chans,
+            embed_dim,
+            kernel_size=patch_size,
+            stride=stride,
+            padding=(patch_size[0] // 2, patch_size[1] // 2),
+        )
         self.norm = nn.LayerNorm(embed_dim)
 
         self.apply(self._init_weights)
 
     def _init_weights(self, m):
         if isinstance(m, nn.Linear):
-            trunc_normal_(m.weight, std=.02)
+            trunc_normal_(m.weight, std=0.02)
             if isinstance(m, nn.Linear) and m.bias is not None:
                 nn.init.constant_(m.bias, 0)
         elif isinstance(m, nn.LayerNorm):
@@ -236,30 +359,42 @@ class OverlapPatchEmbed(nn.Module):
         return x, H, W
 
 
-def resize(input,
-           size=None,
-           scale_factor=None,
-           mode='nearest',
-           align_corners=None,
-           warning=True):
+def resize(
+    input,
+    size=None,
+    scale_factor=None,
+    mode="nearest",
+    align_corners=None,
+    warning=True,
+):
     if warning:
         if size is not None and align_corners:
             input_h, input_w = tuple(int(x) for x in input.shape[2:])
             output_h, output_w = tuple(int(x) for x in size)
             if output_h > input_h or output_w > output_h:
-                if ((output_h > 1 and output_w > 1 and input_h > 1
-                     and input_w > 1) and (output_h - 1) % (input_h - 1)
-                        and (output_w - 1) % (input_w - 1)):
+                if (
+                    (output_h > 1 and output_w > 1 and input_h > 1 and input_w > 1)
+                    and (output_h - 1) % (input_h - 1)
+                    and (output_w - 1) % (input_w - 1)
+                ):
                     warnings.warn(
-                        f'When align_corners={align_corners}, '
-                        'the output would more aligned if '
-                        f'input size {(input_h, input_w)} is `x+1` and '
-                        f'out size {(output_h, output_w)} is `nx+1`')
+                        f"When align_corners={align_corners}, "
+                        "the output would more aligned if "
+                        f"input size {(input_h, input_w)} is `x+1` and "
+                        f"out size {(output_h, output_w)} is `nx+1`"
+                    )
     return F.interpolate(input, size, scale_factor, mode, align_corners)
 
 
 class Mlp(nn.Module):
-    def __init__(self, in_features, hidden_features=None, out_features=None, act_layer=nn.GELU, drop=0.):
+    def __init__(
+        self,
+        in_features,
+        hidden_features=None,
+        out_features=None,
+        act_layer=nn.GELU,
+        drop=0.0,
+    ):
         super().__init__()
         out_features = out_features or in_features
         hidden_features = hidden_features or in_features
@@ -273,7 +408,7 @@ class Mlp(nn.Module):
 
     def _init_weights(self, m):
         if isinstance(m, nn.Linear):
-            trunc_normal_(m.weight, std=.02)
+            trunc_normal_(m.weight, std=0.02)
             if isinstance(m, nn.Linear) and m.bias is not None:
                 nn.init.constant_(m.bias, 0)
         elif isinstance(m, nn.LayerNorm):
@@ -297,14 +432,25 @@ class Mlp(nn.Module):
 
 
 class Attention(nn.Module):
-    def __init__(self, dim, num_heads=8, qkv_bias=False, qk_scale=None, attn_drop=0., proj_drop=0., sr_ratio=1):
+    def __init__(
+        self,
+        dim,
+        num_heads=8,
+        qkv_bias=False,
+        qk_scale=None,
+        attn_drop=0.0,
+        proj_drop=0.0,
+        sr_ratio=1,
+    ):
         super().__init__()
-        assert dim % num_heads == 0, f"dim {dim} should be divided by num_heads {num_heads}."
+        assert dim % num_heads == 0, (
+            f"dim {dim} should be divided by num_heads {num_heads}."
+        )
 
         self.dim = dim
         self.num_heads = num_heads
         head_dim = dim // num_heads
-        self.scale = qk_scale or head_dim ** -0.5
+        self.scale = qk_scale or head_dim**-0.5
 
         self.q = nn.Linear(dim, dim, bias=qkv_bias)
         self.kv = nn.Linear(dim, dim * 2, bias=qkv_bias)
@@ -321,7 +467,7 @@ class Attention(nn.Module):
 
     def _init_weights(self, m):
         if isinstance(m, nn.Linear):
-            trunc_normal_(m.weight, std=.02)
+            trunc_normal_(m.weight, std=0.02)
             if isinstance(m, nn.Linear) and m.bias is not None:
                 nn.init.constant_(m.bias, 0)
         elif isinstance(m, nn.LayerNorm):
@@ -337,15 +483,27 @@ class Attention(nn.Module):
     def forward(self, x, H, W):
 
         B, N, C = x.shape
-        q = self.q(x).reshape(B, N, self.num_heads, C // self.num_heads).permute(0, 2, 1, 3)
+        q = (
+            self.q(x)
+            .reshape(B, N, self.num_heads, C // self.num_heads)
+            .permute(0, 2, 1, 3)
+        )
 
         if self.sr_ratio > 1:
             x_ = x.permute(0, 2, 1).reshape(B, C, H, W)
             x_ = self.sr(x_).reshape(B, C, -1).permute(0, 2, 1)
             x_ = self.norm(x_)
-            kv = self.kv(x_).reshape(B, -1, 2, self.num_heads, C // self.num_heads).permute(2, 0, 3, 1, 4)
+            kv = (
+                self.kv(x_)
+                .reshape(B, -1, 2, self.num_heads, C // self.num_heads)
+                .permute(2, 0, 3, 1, 4)
+            )
         else:
-            kv = self.kv(x).reshape(B, -1, 2, self.num_heads, C // self.num_heads).permute(2, 0, 3, 1, 4)
+            kv = (
+                self.kv(x)
+                .reshape(B, -1, 2, self.num_heads, C // self.num_heads)
+                .permute(2, 0, 3, 1, 4)
+            )
         k, v = kv[0], kv[1]
 
         attn = (q @ k.transpose(-2, -1)) * self.scale
@@ -360,14 +518,25 @@ class Attention(nn.Module):
 
 
 class Attention_dec(nn.Module):
-    def __init__(self, dim, num_heads=8, qkv_bias=False, qk_scale=None, attn_drop=0., proj_drop=0., sr_ratio=1):
+    def __init__(
+        self,
+        dim,
+        num_heads=8,
+        qkv_bias=False,
+        qk_scale=None,
+        attn_drop=0.0,
+        proj_drop=0.0,
+        sr_ratio=1,
+    ):
         super().__init__()
-        assert dim % num_heads == 0, f"dim {dim} should be divided by num_heads {num_heads}."
+        assert dim % num_heads == 0, (
+            f"dim {dim} should be divided by num_heads {num_heads}."
+        )
 
         self.dim = dim
         self.num_heads = num_heads
         head_dim = dim // num_heads
-        self.scale = qk_scale or head_dim ** -0.5
+        self.scale = qk_scale or head_dim**-0.5
 
         self.q = nn.Linear(dim, dim, bias=qkv_bias)
         self.kv = nn.Linear(dim, dim * 2, bias=qkv_bias)
@@ -385,7 +554,7 @@ class Attention_dec(nn.Module):
 
     def _init_weights(self, m):
         if isinstance(m, nn.Linear):
-            trunc_normal_(m.weight, std=.02)
+            trunc_normal_(m.weight, std=0.02)
             if isinstance(m, nn.Linear) and m.bias is not None:
                 nn.init.constant_(m.bias, 0)
         elif isinstance(m, nn.LayerNorm):
@@ -408,15 +577,27 @@ class Attention_dec(nn.Module):
             task_q = task_q.unsqueeze(0).repeat(B, 1, 1, 1)
             task_q = task_q.squeeze(1)
 
-        q = self.q(task_q).reshape(B, task_q.shape[1], self.num_heads, C // self.num_heads).permute(0, 2, 1, 3)
+        q = (
+            self.q(task_q)
+            .reshape(B, task_q.shape[1], self.num_heads, C // self.num_heads)
+            .permute(0, 2, 1, 3)
+        )
 
         if self.sr_ratio > 1:
             x_ = x.permute(0, 2, 1).reshape(B, C, H, W)
             x_ = self.sr(x_).reshape(B, C, -1).permute(0, 2, 1)
             x_ = self.norm(x_)
-            kv = self.kv(x_).reshape(B, -1, 2, self.num_heads, C // self.num_heads).permute(2, 0, 3, 1, 4)
+            kv = (
+                self.kv(x_)
+                .reshape(B, -1, 2, self.num_heads, C // self.num_heads)
+                .permute(2, 0, 3, 1, 4)
+            )
         else:
-            kv = self.kv(x).reshape(B, -1, 2, self.num_heads, C // self.num_heads).permute(2, 0, 3, 1, 4)
+            kv = (
+                self.kv(x)
+                .reshape(B, -1, 2, self.num_heads, C // self.num_heads)
+                .permute(2, 0, 3, 1, 4)
+            )
         k, v = kv[0], kv[1]
         q = torch.nn.functional.interpolate(q, size=(v.shape[2], v.shape[3]))
         attn = (q @ k.transpose(-2, -1)) * self.scale
@@ -430,26 +611,47 @@ class Attention_dec(nn.Module):
 
 
 class Block_dec(nn.Module):
-
-    def __init__(self, dim, num_heads, mlp_ratio=4., qkv_bias=False, qk_scale=None, drop=0., attn_drop=0.,
-                 drop_path=0., act_layer=nn.GELU, norm_layer=nn.LayerNorm, sr_ratio=1):
+    def __init__(
+        self,
+        dim,
+        num_heads,
+        mlp_ratio=4.0,
+        qkv_bias=False,
+        qk_scale=None,
+        drop=0.0,
+        attn_drop=0.0,
+        drop_path=0.0,
+        act_layer=nn.GELU,
+        norm_layer=nn.LayerNorm,
+        sr_ratio=1,
+    ):
         super().__init__()
         self.norm1 = norm_layer(dim)
         self.attn = Attention_dec(
             dim,
-            num_heads=num_heads, qkv_bias=qkv_bias, qk_scale=qk_scale,
-            attn_drop=attn_drop, proj_drop=drop, sr_ratio=sr_ratio)
+            num_heads=num_heads,
+            qkv_bias=qkv_bias,
+            qk_scale=qk_scale,
+            attn_drop=attn_drop,
+            proj_drop=drop,
+            sr_ratio=sr_ratio,
+        )
 
-        self.drop_path = DropPath(drop_path) if drop_path > 0. else nn.Identity()
+        self.drop_path = DropPath(drop_path) if drop_path > 0.0 else nn.Identity()
         self.norm2 = norm_layer(dim)
         mlp_hidden_dim = int(dim * mlp_ratio)
-        self.mlp = Mlp(in_features=dim, hidden_features=mlp_hidden_dim, act_layer=act_layer, drop=drop)
+        self.mlp = Mlp(
+            in_features=dim,
+            hidden_features=mlp_hidden_dim,
+            act_layer=act_layer,
+            drop=drop,
+        )
 
         self.apply(self._init_weights)
 
     def _init_weights(self, m):
         if isinstance(m, nn.Linear):
-            trunc_normal_(m.weight, std=.02)
+            trunc_normal_(m.weight, std=0.02)
             if isinstance(m, nn.Linear) and m.bias is not None:
                 nn.init.constant_(m.bias, 0)
         elif isinstance(m, nn.LayerNorm):
@@ -471,26 +673,47 @@ class Block_dec(nn.Module):
 
 
 class Block(nn.Module):
-
-    def __init__(self, dim, num_heads, mlp_ratio=4., qkv_bias=False, qk_scale=None, drop=0., attn_drop=0.,
-                 drop_path=0., act_layer=nn.GELU, norm_layer=nn.LayerNorm, sr_ratio=1):
+    def __init__(
+        self,
+        dim,
+        num_heads,
+        mlp_ratio=4.0,
+        qkv_bias=False,
+        qk_scale=None,
+        drop=0.0,
+        attn_drop=0.0,
+        drop_path=0.0,
+        act_layer=nn.GELU,
+        norm_layer=nn.LayerNorm,
+        sr_ratio=1,
+    ):
         super().__init__()
         self.norm1 = norm_layer(dim)
         self.attn = Attention(
             dim,
-            num_heads=num_heads, qkv_bias=qkv_bias, qk_scale=qk_scale,
-            attn_drop=attn_drop, proj_drop=drop, sr_ratio=sr_ratio)
+            num_heads=num_heads,
+            qkv_bias=qkv_bias,
+            qk_scale=qk_scale,
+            attn_drop=attn_drop,
+            proj_drop=drop,
+            sr_ratio=sr_ratio,
+        )
 
-        self.drop_path = DropPath(drop_path) if drop_path > 0. else nn.Identity()
+        self.drop_path = DropPath(drop_path) if drop_path > 0.0 else nn.Identity()
         self.norm2 = norm_layer(dim)
         mlp_hidden_dim = int(dim * mlp_ratio)
-        self.mlp = Mlp(in_features=dim, hidden_features=mlp_hidden_dim, act_layer=act_layer, drop=drop)
+        self.mlp = Mlp(
+            in_features=dim,
+            hidden_features=mlp_hidden_dim,
+            act_layer=act_layer,
+            drop=drop,
+        )
 
         self.apply(self._init_weights)
 
     def _init_weights(self, m):
         if isinstance(m, nn.Linear):
-            trunc_normal_(m.weight, std=.02)
+            trunc_normal_(m.weight, std=0.02)
             if isinstance(m, nn.Linear) and m.bias is not None:
                 nn.init.constant_(m.bias, 0)
         elif isinstance(m, nn.LayerNorm):
@@ -512,7 +735,7 @@ class Block(nn.Module):
 
 class DWConv(nn.Module):
     def __init__(self, dim=768):
-        super(DWConv, self).__init__()
+        super().__init__()
         self.dwconv = nn.Conv2d(dim, dim, 3, 1, 1, bias=True, groups=dim)
 
     def forward(self, x, H, W):
@@ -526,15 +749,23 @@ class DWConv(nn.Module):
 
 class Tenc(EncoderTransformer):
     def __init__(self, **kwargs):
-        super(Tenc, self).__init__(
-            patch_size=16, embed_dims=[64, 128, 320, 512], num_heads=[1, 2, 4, 8], mlp_ratios=[4, 4, 4, 4],
-            qkv_bias=True, norm_layer=partial(nn.LayerNorm, eps=1e-6), depths=[3, 4, 6, 3], sr_ratios=[8, 4, 2, 1],
-            drop_rate=0.0, drop_path_rate=0.1)
+        super().__init__(
+            patch_size=16,
+            embed_dims=[64, 128, 320, 512],
+            num_heads=[1, 2, 4, 8],
+            mlp_ratios=[4, 4, 4, 4],
+            qkv_bias=True,
+            norm_layer=partial(nn.LayerNorm, eps=1e-6),
+            depths=[3, 4, 6, 3],
+            sr_ratios=[8, 4, 2, 1],
+            drop_rate=0.0,
+            drop_path_rate=0.1,
+        )
 
 
 class convprojection(nn.Module):
     def __init__(self, path=None, **kwargs):
-        super(convprojection, self).__init__()
+        super().__init__()
 
         self.convd32x = UpsampleConvLayer(512, 512, kernel_size=4, stride=2)
         self.convd16x = UpsampleConvLayer(512, 320, kernel_size=4, stride=2)
@@ -593,7 +824,7 @@ class convprojection(nn.Module):
 
 class convprojection_base(nn.Module):
     def __init__(self, path=None, **kwargs):
-        super(convprojection_base, self).__init__()
+        super().__init__()
 
         # self.convd32x = UpsampleConvLayer(512, 512, kernel_size=4, stride=2)
         self.convd16x = UpsampleConvLayer(512, 320, kernel_size=4, stride=2)
@@ -646,15 +877,16 @@ class convprojection_base(nn.Module):
 
 ### This is the basic ChangeFormer module
 class ChangeFormerV1(nn.Module):
-
     def __init__(self, input_nc=3, output_nc=2, decoder_softmax=False):
-        super(ChangeFormerV1, self).__init__()
+        super().__init__()
 
         self.Tenc = Tenc()
 
         self.convproj = convprojection_base()
 
-        self.change_probability = ConvLayer(8, output_nc, kernel_size=3, stride=1, padding=1)
+        self.change_probability = ConvLayer(
+            8, output_nc, kernel_size=3, stride=1, padding=1
+        )
 
         self.output_softmax = decoder_softmax
         self.active = torch.nn.Softmax(dim=1)
@@ -665,7 +897,7 @@ class ChangeFormerV1(nn.Module):
         fx2 = self.Tenc(x2)
 
         DI = []
-        for i in range(0, 4):
+        for i in range(4):
             DI.append(torch.abs(fx1[i] - fx2[i]))
 
         cp = self.convproj(DI)
@@ -699,10 +931,18 @@ class TDec(nn.Module):
     Transformer Decoder
     """
 
-    def __init__(self, input_transform='multiple_select', in_index=[0, 1, 2, 3], align_corners=True,
-                 in_channels=[64, 128, 256, 512], embedding_dim=256, output_nc=2,
-                 decoder_softmax=False, feature_strides=[4, 8, 16, 32]):
-        super(TDec, self).__init__()
+    def __init__(
+        self,
+        input_transform="multiple_select",
+        in_index=[0, 1, 2, 3],
+        align_corners=True,
+        in_channels=[64, 128, 256, 512],
+        embedding_dim=256,
+        output_nc=2,
+        decoder_softmax=False,
+        feature_strides=[4, 8, 16, 32],
+    ):
+        super().__init__()
         assert len(feature_strides) == len(in_channels)
         assert min(feature_strides) == feature_strides[0]
         self.feature_strides = feature_strides
@@ -719,46 +959,62 @@ class TDec(nn.Module):
         # Final prediction
         self.output_nc = output_nc
 
-        c1_in_channels, c2_in_channels, c3_in_channels, c4_in_channels = self.in_channels
+        c1_in_channels, c2_in_channels, c3_in_channels, c4_in_channels = (
+            self.in_channels
+        )
 
         self.linear_c4 = MLP(input_dim=c4_in_channels, embed_dim=self.embedding_dim)
         self.linear_c3 = MLP(input_dim=c3_in_channels, embed_dim=self.embedding_dim)
         self.linear_c2 = MLP(input_dim=c2_in_channels, embed_dim=self.embedding_dim)
         self.linear_c1 = MLP(input_dim=c1_in_channels, embed_dim=self.embedding_dim)
 
-        self.linear_fuse = nn.Conv2d(in_channels=self.embedding_dim * 4, out_channels=self.embedding_dim,
-                                     kernel_size=1)
+        self.linear_fuse = nn.Conv2d(
+            in_channels=self.embedding_dim * 4,
+            out_channels=self.embedding_dim,
+            kernel_size=1,
+        )
 
         # self.linear_pred = nn.Conv2d(embedding_dim, self.num_classes, kernel_size=1)
-        self.convd2x = UpsampleConvLayer(self.embedding_dim, self.embedding_dim, kernel_size=4, stride=2)
+        self.convd2x = UpsampleConvLayer(
+            self.embedding_dim, self.embedding_dim, kernel_size=4, stride=2
+        )
         self.dense_2x = nn.Sequential(ResidualBlock(self.embedding_dim))
-        self.convd1x = UpsampleConvLayer(self.embedding_dim, self.embedding_dim, kernel_size=4, stride=2)
+        self.convd1x = UpsampleConvLayer(
+            self.embedding_dim, self.embedding_dim, kernel_size=4, stride=2
+        )
         self.dense_1x = nn.Sequential(ResidualBlock(self.embedding_dim))
 
         # Final prediction
-        self.change_probability = ConvLayer(self.embedding_dim, self.output_nc, kernel_size=3, stride=1, padding=1)
+        self.change_probability = ConvLayer(
+            self.embedding_dim, self.output_nc, kernel_size=3, stride=1, padding=1
+        )
         self.output_softmax = decoder_softmax
         self.active = nn.Softmax(dim=1)
 
     def _transform_inputs(self, inputs):
-        """Transform inputs for decoder.
+        """
+        Transform inputs for decoder.
+
         Args:
             inputs (list[Tensor]): List of multi-level img features.
+
         Returns:
             Tensor: The transformed inputs
-        """
 
-        if self.input_transform == 'resize_concat':
+        """
+        if self.input_transform == "resize_concat":
             inputs = [inputs[i] for i in self.in_index]
             upsampled_inputs = [
                 resize(
                     input=x,
                     size=inputs[0].shape[2:],
-                    mode='bilinear',
-                    align_corners=self.align_corners) for x in inputs
+                    mode="bilinear",
+                    align_corners=self.align_corners,
+                )
+                for x in inputs
             ]
             inputs = torch.cat(upsampled_inputs, dim=1)
-        elif self.input_transform == 'multiple_select':
+        elif self.input_transform == "multiple_select":
             inputs = [inputs[i] for i in self.in_index]
         else:
             inputs = inputs[self.in_index]
@@ -772,16 +1028,24 @@ class TDec(nn.Module):
         ############## MLP decoder on C1-C4 ###########
         n, _, h, w = c4.shape
 
-        _c4 = self.linear_c4(c4).permute(0, 2, 1).reshape(n, -1, c4.shape[2], c4.shape[3])
-        _c4 = resize(_c4, size=c1.size()[2:], mode='bilinear', align_corners=False)
+        _c4 = (
+            self.linear_c4(c4).permute(0, 2, 1).reshape(n, -1, c4.shape[2], c4.shape[3])
+        )
+        _c4 = resize(_c4, size=c1.size()[2:], mode="bilinear", align_corners=False)
 
-        _c3 = self.linear_c3(c3).permute(0, 2, 1).reshape(n, -1, c3.shape[2], c3.shape[3])
-        _c3 = resize(_c3, size=c1.size()[2:], mode='bilinear', align_corners=False)
+        _c3 = (
+            self.linear_c3(c3).permute(0, 2, 1).reshape(n, -1, c3.shape[2], c3.shape[3])
+        )
+        _c3 = resize(_c3, size=c1.size()[2:], mode="bilinear", align_corners=False)
 
-        _c2 = self.linear_c2(c2).permute(0, 2, 1).reshape(n, -1, c2.shape[2], c2.shape[3])
-        _c2 = resize(_c2, size=c1.size()[2:], mode='bilinear', align_corners=False)
+        _c2 = (
+            self.linear_c2(c2).permute(0, 2, 1).reshape(n, -1, c2.shape[2], c2.shape[3])
+        )
+        _c2 = resize(_c2, size=c1.size()[2:], mode="bilinear", align_corners=False)
 
-        _c1 = self.linear_c1(c1).permute(0, 2, 1).reshape(n, -1, c1.shape[2], c1.shape[3])
+        _c1 = (
+            self.linear_c1(c1).permute(0, 2, 1).reshape(n, -1, c1.shape[2], c1.shape[3])
+        )
 
         _c = self.linear_fuse(torch.cat([_c4, _c3, _c2, _c1], dim=1))
 
@@ -802,10 +1066,18 @@ class TDecV2(nn.Module):
     Transformer Decoder
     """
 
-    def __init__(self, input_transform='multiple_select', in_index=[0, 1, 2, 3], align_corners=True,
-                 in_channels=[64, 128, 256, 512], embedding_dim=256, output_nc=2,
-                 decoder_softmax=False, feature_strides=[4, 8, 16, 32]):
-        super(TDecV2, self).__init__()
+    def __init__(
+        self,
+        input_transform="multiple_select",
+        in_index=[0, 1, 2, 3],
+        align_corners=True,
+        in_channels=[64, 128, 256, 512],
+        embedding_dim=256,
+        output_nc=2,
+        decoder_softmax=False,
+        feature_strides=[4, 8, 16, 32],
+    ):
+        super().__init__()
         assert len(feature_strides) == len(in_channels)
         assert min(feature_strides) == feature_strides[0]
         self.feature_strides = feature_strides
@@ -822,15 +1094,20 @@ class TDecV2(nn.Module):
         # Final prediction
         self.output_nc = output_nc
 
-        c1_in_channels, c2_in_channels, c3_in_channels, c4_in_channels = self.in_channels
+        c1_in_channels, c2_in_channels, c3_in_channels, c4_in_channels = (
+            self.in_channels
+        )
 
         self.linear_c4 = MLP(input_dim=c4_in_channels, embed_dim=self.embedding_dim)
         self.linear_c3 = MLP(input_dim=c3_in_channels, embed_dim=self.embedding_dim)
         self.linear_c2 = MLP(input_dim=c2_in_channels, embed_dim=self.embedding_dim)
         self.linear_c1 = MLP(input_dim=c1_in_channels, embed_dim=self.embedding_dim)
 
-        self.linear_fuse = nn.Conv2d(in_channels=self.embedding_dim * 4, out_channels=self.embedding_dim,
-                                     kernel_size=1)
+        self.linear_fuse = nn.Conv2d(
+            in_channels=self.embedding_dim * 4,
+            out_channels=self.embedding_dim,
+            kernel_size=1,
+        )
 
         # self.linear_pred = nn.Conv2d(embedding_dim, self.num_classes, kernel_size=1)
         # self.convd2x    = UpsampleConvLayer(self.embedding_dim, self.embedding_dim, kernel_size=4, stride=2)
@@ -839,8 +1116,13 @@ class TDecV2(nn.Module):
         # self.dense_1x   = nn.Sequential( ResidualBlock(self.embedding_dim))
 
         # Pixel Shiffle
-        self.pix_shuffle_conv = nn.Conv2d(in_channels=self.embedding_dim, out_channels=16 * output_nc, kernel_size=3,
-                                          stride=1, padding=1)
+        self.pix_shuffle_conv = nn.Conv2d(
+            in_channels=self.embedding_dim,
+            out_channels=16 * output_nc,
+            kernel_size=3,
+            stride=1,
+            padding=1,
+        )
         self.relu = nn.ReLU()
         self.pix_shuffle = nn.PixelShuffle(4)
 
@@ -852,24 +1134,29 @@ class TDecV2(nn.Module):
         self.active = nn.Softmax(dim=1)
 
     def _transform_inputs(self, inputs):
-        """Transform inputs for decoder.
+        """
+        Transform inputs for decoder.
+
         Args:
             inputs (list[Tensor]): List of multi-level img features.
+
         Returns:
             Tensor: The transformed inputs
-        """
 
-        if self.input_transform == 'resize_concat':
+        """
+        if self.input_transform == "resize_concat":
             inputs = [inputs[i] for i in self.in_index]
             upsampled_inputs = [
                 resize(
                     input=x,
                     size=inputs[0].shape[2:],
-                    mode='bilinear',
-                    align_corners=self.align_corners) for x in inputs
+                    mode="bilinear",
+                    align_corners=self.align_corners,
+                )
+                for x in inputs
             ]
             inputs = torch.cat(upsampled_inputs, dim=1)
-        elif self.input_transform == 'multiple_select':
+        elif self.input_transform == "multiple_select":
             inputs = [inputs[i] for i in self.in_index]
         else:
             inputs = inputs[self.in_index]
@@ -886,27 +1173,79 @@ class TDecV2(nn.Module):
         ############## MLP decoder on C1-C4 ###########
         n, _, h, w = c4_1.shape
 
-        _c4_1 = self.linear_c4(c4_1).permute(0, 2, 1).reshape(n, -1, c4_1.shape[2], c4_1.shape[3])
-        _c4_1 = resize(_c4_1, size=c1_1.size()[2:], mode='bilinear', align_corners=False)
-        _c4_2 = self.linear_c4(c4_2).permute(0, 2, 1).reshape(n, -1, c4_2.shape[2], c4_2.shape[3])
-        _c4_2 = resize(_c4_2, size=c1_2.size()[2:], mode='bilinear', align_corners=False)
+        _c4_1 = (
+            self.linear_c4(c4_1)
+            .permute(0, 2, 1)
+            .reshape(n, -1, c4_1.shape[2], c4_1.shape[3])
+        )
+        _c4_1 = resize(
+            _c4_1, size=c1_1.size()[2:], mode="bilinear", align_corners=False
+        )
+        _c4_2 = (
+            self.linear_c4(c4_2)
+            .permute(0, 2, 1)
+            .reshape(n, -1, c4_2.shape[2], c4_2.shape[3])
+        )
+        _c4_2 = resize(
+            _c4_2, size=c1_2.size()[2:], mode="bilinear", align_corners=False
+        )
 
-        _c3_1 = self.linear_c3(c3_1).permute(0, 2, 1).reshape(n, -1, c3_1.shape[2], c3_1.shape[3])
-        _c3_1 = resize(_c3_1, size=c1_1.size()[2:], mode='bilinear', align_corners=False)
-        _c3_2 = self.linear_c3(c3_2).permute(0, 2, 1).reshape(n, -1, c3_2.shape[2], c3_2.shape[3])
-        _c3_2 = resize(_c3_2, size=c1_2.size()[2:], mode='bilinear', align_corners=False)
+        _c3_1 = (
+            self.linear_c3(c3_1)
+            .permute(0, 2, 1)
+            .reshape(n, -1, c3_1.shape[2], c3_1.shape[3])
+        )
+        _c3_1 = resize(
+            _c3_1, size=c1_1.size()[2:], mode="bilinear", align_corners=False
+        )
+        _c3_2 = (
+            self.linear_c3(c3_2)
+            .permute(0, 2, 1)
+            .reshape(n, -1, c3_2.shape[2], c3_2.shape[3])
+        )
+        _c3_2 = resize(
+            _c3_2, size=c1_2.size()[2:], mode="bilinear", align_corners=False
+        )
 
-        _c2_1 = self.linear_c2(c2_1).permute(0, 2, 1).reshape(n, -1, c2_1.shape[2], c2_1.shape[3])
-        _c2_1 = resize(_c2_1, size=c1_1.size()[2:], mode='bilinear', align_corners=False)
-        _c2_2 = self.linear_c2(c2_2).permute(0, 2, 1).reshape(n, -1, c2_2.shape[2], c2_2.shape[3])
-        _c2_2 = resize(_c2_2, size=c1_2.size()[2:], mode='bilinear', align_corners=False)
+        _c2_1 = (
+            self.linear_c2(c2_1)
+            .permute(0, 2, 1)
+            .reshape(n, -1, c2_1.shape[2], c2_1.shape[3])
+        )
+        _c2_1 = resize(
+            _c2_1, size=c1_1.size()[2:], mode="bilinear", align_corners=False
+        )
+        _c2_2 = (
+            self.linear_c2(c2_2)
+            .permute(0, 2, 1)
+            .reshape(n, -1, c2_2.shape[2], c2_2.shape[3])
+        )
+        _c2_2 = resize(
+            _c2_2, size=c1_2.size()[2:], mode="bilinear", align_corners=False
+        )
 
-        _c1_1 = self.linear_c1(c1_1).permute(0, 2, 1).reshape(n, -1, c1_1.shape[2], c1_1.shape[3])
-        _c1_2 = self.linear_c1(c1_2).permute(0, 2, 1).reshape(n, -1, c1_2.shape[2], c1_2.shape[3])
+        _c1_1 = (
+            self.linear_c1(c1_1)
+            .permute(0, 2, 1)
+            .reshape(n, -1, c1_1.shape[2], c1_1.shape[3])
+        )
+        _c1_2 = (
+            self.linear_c1(c1_2)
+            .permute(0, 2, 1)
+            .reshape(n, -1, c1_2.shape[2], c1_2.shape[3])
+        )
 
-        _c = self.linear_fuse(torch.cat(
-            [torch.abs(_c4_1 - _c4_2), torch.abs(_c3_1 - _c3_2), torch.abs(_c2_1 - _c2_2), torch.abs(_c1_1 - _c1_2)],
-            dim=1))
+        _c = self.linear_fuse(
+            torch.cat(
+                [
+                    torch.abs(_c4_1 - _c4_2),
+                    torch.abs(_c3_1 - _c3_2),
+                    torch.abs(_c2_1 - _c2_2),
+                    torch.abs(_c1_1 - _c1_2),
+                ],
+                dim=1,
+            )
+        )
 
         # x = self.dense_2x(x)
         # x = self.convd1x(x)
@@ -928,16 +1267,22 @@ class TDecV2(nn.Module):
 # Transformer encoder to extract features
 # Feature differencing and pass it through Transformer decoder
 class ChangeFormerV2(nn.Module):
-
     def __init__(self, input_nc=3, output_nc=2, decoder_softmax=False):
-        super(ChangeFormerV2, self).__init__()
+        super().__init__()
         # Transformer Encoder
         self.Tenc = Tenc()
 
         # Transformer Decoder
-        self.TDec = TDec(input_transform='multiple_select', in_index=[0, 1, 2, 3], align_corners=True,
-                         in_channels=[64, 128, 320, 512], embedding_dim=32, output_nc=output_nc,
-                         decoder_softmax=decoder_softmax, feature_strides=[4, 8, 16, 32])
+        self.TDec = TDec(
+            input_transform="multiple_select",
+            in_index=[0, 1, 2, 3],
+            align_corners=True,
+            in_channels=[64, 128, 320, 512],
+            embedding_dim=32,
+            output_nc=output_nc,
+            decoder_softmax=decoder_softmax,
+            feature_strides=[4, 8, 16, 32],
+        )
         # Final activation
         self.decoder_softmax = decoder_softmax
         self.output_activation = torch.nn.Softmax(dim=1)
@@ -948,7 +1293,7 @@ class ChangeFormerV2(nn.Module):
         fx2 = self.Tenc(x2)
 
         DI = []
-        for i in range(0, 4):
+        for i in range(4):
             DI.append(torch.abs(fx1[i] - fx2[i]))
 
         cp = self.TDec(DI)
@@ -962,18 +1307,33 @@ class ChangeFormerV2(nn.Module):
 # ChangeFormerV3:
 # Feature differencing and pass it through Transformer decoder
 class ChangeFormerV3(nn.Module):
-
     def __init__(self, input_nc=3, output_nc=2, decoder_softmax=False):
-        super(ChangeFormerV3, self).__init__()
+        super().__init__()
         # Transformer Encoder
-        self.Tenc = Tenc(patch_size=16, embed_dims=[64, 128, 320, 512], num_heads=[1, 2, 4, 8],
-                         mlp_ratios=[4, 4, 4, 4], qkv_bias=True, norm_layer=partial(nn.LayerNorm, eps=1e-6),
-                         depths=[3, 4, 6, 3], sr_ratios=[8, 4, 2, 1], drop_rate=0.0, drop_path_rate=0.1)
+        self.Tenc = Tenc(
+            patch_size=16,
+            embed_dims=[64, 128, 320, 512],
+            num_heads=[1, 2, 4, 8],
+            mlp_ratios=[4, 4, 4, 4],
+            qkv_bias=True,
+            norm_layer=partial(nn.LayerNorm, eps=1e-6),
+            depths=[3, 4, 6, 3],
+            sr_ratios=[8, 4, 2, 1],
+            drop_rate=0.0,
+            drop_path_rate=0.1,
+        )
 
         # Transformer Decoder
-        self.TDec = TDecV2(input_transform='multiple_select', in_index=[0, 1, 2, 3], align_corners=True,
-                           in_channels=[64, 128, 320, 512], embedding_dim=64, output_nc=output_nc,
-                           decoder_softmax=decoder_softmax, feature_strides=[4, 8, 16, 32])
+        self.TDec = TDecV2(
+            input_transform="multiple_select",
+            in_index=[0, 1, 2, 3],
+            align_corners=True,
+            in_channels=[64, 128, 320, 512],
+            embedding_dim=64,
+            output_nc=output_nc,
+            decoder_softmax=decoder_softmax,
+            feature_strides=[4, 8, 16, 32],
+        )
 
     def forward(self, x1, x2):
         fx1 = self.Tenc(x1)
@@ -986,78 +1346,177 @@ class ChangeFormerV3(nn.Module):
 
 # Transormer Ecoder with x2, x4, x8, x16 scales
 class EncoderTransformer_x2(nn.Module):
-    def __init__(self, img_size=256, patch_size=3, in_chans=3, num_classes=2, embed_dims=[32, 64, 128, 256, 512],
-                 num_heads=[2, 2, 4, 8, 16], mlp_ratios=[4, 4, 4, 4, 4], qkv_bias=False, qk_scale=None, drop_rate=0.,
-                 attn_drop_rate=0., drop_path_rate=0., norm_layer=nn.LayerNorm,
-                 depths=[3, 3, 6, 18, 3], sr_ratios=[8, 4, 2, 1, 1]):
+    def __init__(
+        self,
+        img_size=256,
+        patch_size=3,
+        in_chans=3,
+        num_classes=2,
+        embed_dims=[32, 64, 128, 256, 512],
+        num_heads=[2, 2, 4, 8, 16],
+        mlp_ratios=[4, 4, 4, 4, 4],
+        qkv_bias=False,
+        qk_scale=None,
+        drop_rate=0.0,
+        attn_drop_rate=0.0,
+        drop_path_rate=0.0,
+        norm_layer=nn.LayerNorm,
+        depths=[3, 3, 6, 18, 3],
+        sr_ratios=[8, 4, 2, 1, 1],
+    ):
         super().__init__()
         self.num_classes = num_classes
         self.depths = depths
         self.embed_dims = embed_dims
 
         # patch embedding definitions
-        self.patch_embed1 = OverlapPatchEmbed(img_size=img_size, patch_size=7, stride=2, in_chans=in_chans,
-                                              embed_dim=embed_dims[0])
-        self.patch_embed2 = OverlapPatchEmbed(img_size=img_size // 2, patch_size=3, stride=2, in_chans=embed_dims[0],
-                                              embed_dim=embed_dims[1])
-        self.patch_embed3 = OverlapPatchEmbed(img_size=img_size // 4, patch_size=3, stride=2, in_chans=embed_dims[1],
-                                              embed_dim=embed_dims[2])
-        self.patch_embed4 = OverlapPatchEmbed(img_size=img_size // 8, patch_size=3, stride=2, in_chans=embed_dims[2],
-                                              embed_dim=embed_dims[3])
-        self.patch_embed5 = OverlapPatchEmbed(img_size=img_size // 16, patch_size=3, stride=2, in_chans=embed_dims[3],
-                                              embed_dim=embed_dims[4])
+        self.patch_embed1 = OverlapPatchEmbed(
+            img_size=img_size,
+            patch_size=7,
+            stride=2,
+            in_chans=in_chans,
+            embed_dim=embed_dims[0],
+        )
+        self.patch_embed2 = OverlapPatchEmbed(
+            img_size=img_size // 2,
+            patch_size=3,
+            stride=2,
+            in_chans=embed_dims[0],
+            embed_dim=embed_dims[1],
+        )
+        self.patch_embed3 = OverlapPatchEmbed(
+            img_size=img_size // 4,
+            patch_size=3,
+            stride=2,
+            in_chans=embed_dims[1],
+            embed_dim=embed_dims[2],
+        )
+        self.patch_embed4 = OverlapPatchEmbed(
+            img_size=img_size // 8,
+            patch_size=3,
+            stride=2,
+            in_chans=embed_dims[2],
+            embed_dim=embed_dims[3],
+        )
+        self.patch_embed5 = OverlapPatchEmbed(
+            img_size=img_size // 16,
+            patch_size=3,
+            stride=2,
+            in_chans=embed_dims[3],
+            embed_dim=embed_dims[4],
+        )
 
         # Stage-1 (x1/2 scale)
         dpr = [x.item() for x in torch.linspace(0, drop_path_rate, sum(depths))]
         cur = 0
-        self.block1 = nn.ModuleList([Block(
-            dim=embed_dims[0], num_heads=num_heads[0], mlp_ratio=mlp_ratios[0], qkv_bias=qkv_bias, qk_scale=qk_scale,
-            drop=drop_rate, attn_drop=attn_drop_rate, drop_path=dpr[cur + i], norm_layer=norm_layer,
-            sr_ratio=sr_ratios[0])
-            for i in range(depths[0])])
+        self.block1 = nn.ModuleList(
+            [
+                Block(
+                    dim=embed_dims[0],
+                    num_heads=num_heads[0],
+                    mlp_ratio=mlp_ratios[0],
+                    qkv_bias=qkv_bias,
+                    qk_scale=qk_scale,
+                    drop=drop_rate,
+                    attn_drop=attn_drop_rate,
+                    drop_path=dpr[cur + i],
+                    norm_layer=norm_layer,
+                    sr_ratio=sr_ratios[0],
+                )
+                for i in range(depths[0])
+            ]
+        )
         self.norm1 = norm_layer(embed_dims[0])
 
         # Stage-2 (x1/4 scale)
         cur += depths[0]
-        self.block2 = nn.ModuleList([Block(
-            dim=embed_dims[1], num_heads=num_heads[1], mlp_ratio=mlp_ratios[1], qkv_bias=qkv_bias, qk_scale=qk_scale,
-            drop=drop_rate, attn_drop=attn_drop_rate, drop_path=dpr[cur + i], norm_layer=norm_layer,
-            sr_ratio=sr_ratios[1])
-            for i in range(depths[1])])
+        self.block2 = nn.ModuleList(
+            [
+                Block(
+                    dim=embed_dims[1],
+                    num_heads=num_heads[1],
+                    mlp_ratio=mlp_ratios[1],
+                    qkv_bias=qkv_bias,
+                    qk_scale=qk_scale,
+                    drop=drop_rate,
+                    attn_drop=attn_drop_rate,
+                    drop_path=dpr[cur + i],
+                    norm_layer=norm_layer,
+                    sr_ratio=sr_ratios[1],
+                )
+                for i in range(depths[1])
+            ]
+        )
         self.norm2 = norm_layer(embed_dims[1])
 
         # Stage-3 (x1/8 scale)
         cur += depths[1]
-        self.block3 = nn.ModuleList([Block(
-            dim=embed_dims[2], num_heads=num_heads[2], mlp_ratio=mlp_ratios[2], qkv_bias=qkv_bias, qk_scale=qk_scale,
-            drop=drop_rate, attn_drop=attn_drop_rate, drop_path=dpr[cur + i], norm_layer=norm_layer,
-            sr_ratio=sr_ratios[2])
-            for i in range(depths[2])])
+        self.block3 = nn.ModuleList(
+            [
+                Block(
+                    dim=embed_dims[2],
+                    num_heads=num_heads[2],
+                    mlp_ratio=mlp_ratios[2],
+                    qkv_bias=qkv_bias,
+                    qk_scale=qk_scale,
+                    drop=drop_rate,
+                    attn_drop=attn_drop_rate,
+                    drop_path=dpr[cur + i],
+                    norm_layer=norm_layer,
+                    sr_ratio=sr_ratios[2],
+                )
+                for i in range(depths[2])
+            ]
+        )
         self.norm3 = norm_layer(embed_dims[2])
 
         # Stage-4 (x1/16 scale)
         cur += depths[2]
-        self.block4 = nn.ModuleList([Block(
-            dim=embed_dims[3], num_heads=num_heads[3], mlp_ratio=mlp_ratios[3], qkv_bias=qkv_bias, qk_scale=qk_scale,
-            drop=drop_rate, attn_drop=attn_drop_rate, drop_path=dpr[cur + i], norm_layer=norm_layer,
-            sr_ratio=sr_ratios[3])
-            for i in range(depths[3])])
+        self.block4 = nn.ModuleList(
+            [
+                Block(
+                    dim=embed_dims[3],
+                    num_heads=num_heads[3],
+                    mlp_ratio=mlp_ratios[3],
+                    qkv_bias=qkv_bias,
+                    qk_scale=qk_scale,
+                    drop=drop_rate,
+                    attn_drop=attn_drop_rate,
+                    drop_path=dpr[cur + i],
+                    norm_layer=norm_layer,
+                    sr_ratio=sr_ratios[3],
+                )
+                for i in range(depths[3])
+            ]
+        )
         self.norm4 = norm_layer(embed_dims[3])
 
         # Stage-5 (x1/32 scale)
         cur += depths[3]
-        self.block5 = nn.ModuleList([Block(
-            dim=embed_dims[4], num_heads=num_heads[4], mlp_ratio=mlp_ratios[4], qkv_bias=qkv_bias, qk_scale=qk_scale,
-            drop=drop_rate, attn_drop=attn_drop_rate, drop_path=dpr[cur + i], norm_layer=norm_layer,
-            sr_ratio=sr_ratios[4])
-            for i in range(depths[4])])
+        self.block5 = nn.ModuleList(
+            [
+                Block(
+                    dim=embed_dims[4],
+                    num_heads=num_heads[4],
+                    mlp_ratio=mlp_ratios[4],
+                    qkv_bias=qkv_bias,
+                    qk_scale=qk_scale,
+                    drop=drop_rate,
+                    attn_drop=attn_drop_rate,
+                    drop_path=dpr[cur + i],
+                    norm_layer=norm_layer,
+                    sr_ratio=sr_ratios[4],
+                )
+                for i in range(depths[4])
+            ]
+        )
         self.norm5 = norm_layer(embed_dims[4])
 
         self.apply(self._init_weights)
 
     def _init_weights(self, m):
         if isinstance(m, nn.Linear):
-            trunc_normal_(m.weight, std=.02)
+            trunc_normal_(m.weight, std=0.02)
             if isinstance(m, nn.Linear) and m.bias is not None:
                 nn.init.constant_(m.bias, 0)
         elif isinstance(m, nn.LayerNorm):
@@ -1147,7 +1606,7 @@ def conv_diff(in_channels, out_channels):
         nn.ReLU(),
         nn.Conv2d(out_channels, out_channels, kernel_size=3, padding=1),
         nn.BatchNorm2d(out_channels),
-        nn.ReLU()
+        nn.ReLU(),
     )
 
 
@@ -1157,7 +1616,7 @@ def make_prediction(in_channels, out_channels):
         nn.Conv2d(in_channels, out_channels, kernel_size=3, padding=1),
         nn.BatchNorm2d(out_channels),
         nn.ReLU(),
-        nn.Conv2d(out_channels, out_channels, kernel_size=3, padding=1)
+        nn.Conv2d(out_channels, out_channels, kernel_size=3, padding=1),
     )
 
 
@@ -1166,10 +1625,18 @@ class DecoderTransformer_x2(nn.Module):
     Transformer Decoder
     """
 
-    def __init__(self, input_transform='multiple_select', in_index=[0, 1, 2, 3, 4], align_corners=True,
-                 in_channels=[32, 64, 128, 256, 512], embedding_dim=64, output_nc=2,
-                 decoder_softmax=False, feature_strides=[2, 4, 8, 16, 32]):
-        super(DecoderTransformer_x2, self).__init__()
+    def __init__(
+        self,
+        input_transform="multiple_select",
+        in_index=[0, 1, 2, 3, 4],
+        align_corners=True,
+        in_channels=[32, 64, 128, 256, 512],
+        embedding_dim=64,
+        output_nc=2,
+        decoder_softmax=False,
+        feature_strides=[2, 4, 8, 16, 32],
+    ):
+        super().__init__()
         assert len(feature_strides) == len(in_channels)
         assert min(feature_strides) == feature_strides[0]
         self.feature_strides = feature_strides
@@ -1186,7 +1653,13 @@ class DecoderTransformer_x2(nn.Module):
         # Final prediction
         self.output_nc = output_nc
 
-        c1_in_channels, c2_in_channels, c3_in_channels, c4_in_channels, c5_in_channels = self.in_channels
+        (
+            c1_in_channels,
+            c2_in_channels,
+            c3_in_channels,
+            c4_in_channels,
+            c5_in_channels,
+        ) = self.in_channels
 
         self.linear_c5 = MLP(input_dim=c5_in_channels, embed_dim=self.embedding_dim)
         self.linear_c4 = MLP(input_dim=c4_in_channels, embed_dim=self.embedding_dim)
@@ -1195,54 +1668,88 @@ class DecoderTransformer_x2(nn.Module):
         self.linear_c1 = MLP(input_dim=c1_in_channels, embed_dim=self.embedding_dim)
 
         # Convolutional Difference Modules
-        self.diff_c5 = conv_diff(in_channels=2 * self.embedding_dim, out_channels=self.embedding_dim)
-        self.diff_c4 = conv_diff(in_channels=3 * self.embedding_dim, out_channels=self.embedding_dim)
-        self.diff_c3 = conv_diff(in_channels=3 * self.embedding_dim, out_channels=self.embedding_dim)
-        self.diff_c2 = conv_diff(in_channels=3 * self.embedding_dim, out_channels=self.embedding_dim)
-        self.diff_c1 = conv_diff(in_channels=3 * self.embedding_dim, out_channels=self.embedding_dim)
+        self.diff_c5 = conv_diff(
+            in_channels=2 * self.embedding_dim, out_channels=self.embedding_dim
+        )
+        self.diff_c4 = conv_diff(
+            in_channels=3 * self.embedding_dim, out_channels=self.embedding_dim
+        )
+        self.diff_c3 = conv_diff(
+            in_channels=3 * self.embedding_dim, out_channels=self.embedding_dim
+        )
+        self.diff_c2 = conv_diff(
+            in_channels=3 * self.embedding_dim, out_channels=self.embedding_dim
+        )
+        self.diff_c1 = conv_diff(
+            in_channels=3 * self.embedding_dim, out_channels=self.embedding_dim
+        )
 
         # Taking outputs from middle of the encoder
-        self.make_pred_c5 = make_prediction(in_channels=self.embedding_dim, out_channels=self.output_nc)
-        self.make_pred_c4 = make_prediction(in_channels=self.embedding_dim, out_channels=self.output_nc)
-        self.make_pred_c3 = make_prediction(in_channels=self.embedding_dim, out_channels=self.output_nc)
-        self.make_pred_c2 = make_prediction(in_channels=self.embedding_dim, out_channels=self.output_nc)
-        self.make_pred_c1 = make_prediction(in_channels=self.embedding_dim, out_channels=self.output_nc)
+        self.make_pred_c5 = make_prediction(
+            in_channels=self.embedding_dim, out_channels=self.output_nc
+        )
+        self.make_pred_c4 = make_prediction(
+            in_channels=self.embedding_dim, out_channels=self.output_nc
+        )
+        self.make_pred_c3 = make_prediction(
+            in_channels=self.embedding_dim, out_channels=self.output_nc
+        )
+        self.make_pred_c2 = make_prediction(
+            in_channels=self.embedding_dim, out_channels=self.output_nc
+        )
+        self.make_pred_c1 = make_prediction(
+            in_channels=self.embedding_dim, out_channels=self.output_nc
+        )
 
-        self.linear_fuse = nn.Conv2d(in_channels=self.embedding_dim * len(in_channels), out_channels=self.embedding_dim,
-                                     kernel_size=1)
+        self.linear_fuse = nn.Conv2d(
+            in_channels=self.embedding_dim * len(in_channels),
+            out_channels=self.embedding_dim,
+            kernel_size=1,
+        )
 
         # self.linear_pred = nn.Conv2d(embedding_dim, self.num_classes, kernel_size=1)
-        self.convd2x = UpsampleConvLayer(self.embedding_dim, self.embedding_dim, kernel_size=4, stride=2)
+        self.convd2x = UpsampleConvLayer(
+            self.embedding_dim, self.embedding_dim, kernel_size=4, stride=2
+        )
         self.dense_2x = nn.Sequential(ResidualBlock(self.embedding_dim))
-        self.convd1x = UpsampleConvLayer(self.embedding_dim, self.embedding_dim, kernel_size=4, stride=2)
+        self.convd1x = UpsampleConvLayer(
+            self.embedding_dim, self.embedding_dim, kernel_size=4, stride=2
+        )
         self.dense_1x = nn.Sequential(ResidualBlock(self.embedding_dim))
 
         # Final prediction
-        self.change_probability = ConvLayer(self.embedding_dim, self.output_nc, kernel_size=3, stride=1, padding=1)
+        self.change_probability = ConvLayer(
+            self.embedding_dim, self.output_nc, kernel_size=3, stride=1, padding=1
+        )
 
         # Final activation
         self.output_softmax = decoder_softmax
         self.active = nn.Sigmoid()
 
     def _transform_inputs(self, inputs):
-        """Transform inputs for decoder.
+        """
+        Transform inputs for decoder.
+
         Args:
             inputs (list[Tensor]): List of multi-level img features.
+
         Returns:
             Tensor: The transformed inputs
-        """
 
-        if self.input_transform == 'resize_concat':
+        """
+        if self.input_transform == "resize_concat":
             inputs = [inputs[i] for i in self.in_index]
             upsampled_inputs = [
                 resize(
                     input=x,
                     size=inputs[0].shape[2:],
-                    mode='bilinear',
-                    align_corners=self.align_corners) for x in inputs
+                    mode="bilinear",
+                    align_corners=self.align_corners,
+                )
+                for x in inputs
             ]
             inputs = torch.cat(upsampled_inputs, dim=1)
-        elif self.input_transform == 'multiple_select':
+        elif self.input_transform == "multiple_select":
             inputs = [inputs[i] for i in self.in_index]
         else:
             inputs = inputs[self.in_index]
@@ -1261,41 +1768,99 @@ class DecoderTransformer_x2(nn.Module):
 
         outputs = []  # Multi-scale outputs adding here
 
-        _c5_1 = self.linear_c5(c5_1).permute(0, 2, 1).reshape(n, -1, c5_1.shape[2], c5_1.shape[3])
-        _c5_2 = self.linear_c5(c5_2).permute(0, 2, 1).reshape(n, -1, c5_2.shape[2], c5_2.shape[3])
-        _c5 = self.diff_c5(torch.cat((_c5_1, _c5_2), dim=1))  # Difference of features at x1/32 scale
+        _c5_1 = (
+            self.linear_c5(c5_1)
+            .permute(0, 2, 1)
+            .reshape(n, -1, c5_1.shape[2], c5_1.shape[3])
+        )
+        _c5_2 = (
+            self.linear_c5(c5_2)
+            .permute(0, 2, 1)
+            .reshape(n, -1, c5_2.shape[2], c5_2.shape[3])
+        )
+        _c5 = self.diff_c5(
+            torch.cat((_c5_1, _c5_2), dim=1)
+        )  # Difference of features at x1/32 scale
         p_c5 = self.make_pred_c5(_c5)  # Predicted change map at x1/32 scale
         outputs.append(p_c5)  # x1/32 scale
-        _c5_up = resize(_c5, size=c1_2.size()[2:], mode='bilinear', align_corners=False)
+        _c5_up = resize(_c5, size=c1_2.size()[2:], mode="bilinear", align_corners=False)
 
-        _c4_1 = self.linear_c4(c4_1).permute(0, 2, 1).reshape(n, -1, c4_1.shape[2], c4_1.shape[3])
-        _c4_2 = self.linear_c4(c4_2).permute(0, 2, 1).reshape(n, -1, c4_2.shape[2], c4_2.shape[3])
-        _c4 = self.diff_c4(torch.cat((F.interpolate(_c5, scale_factor=2, mode="bilinear"), _c4_1, _c4_2),
-                                     dim=1))  # Difference of features at x1/16 scale
+        _c4_1 = (
+            self.linear_c4(c4_1)
+            .permute(0, 2, 1)
+            .reshape(n, -1, c4_1.shape[2], c4_1.shape[3])
+        )
+        _c4_2 = (
+            self.linear_c4(c4_2)
+            .permute(0, 2, 1)
+            .reshape(n, -1, c4_2.shape[2], c4_2.shape[3])
+        )
+        _c4 = self.diff_c4(
+            torch.cat(
+                (F.interpolate(_c5, scale_factor=2, mode="bilinear"), _c4_1, _c4_2),
+                dim=1,
+            )
+        )  # Difference of features at x1/16 scale
         p_c4 = self.make_pred_c4(_c4)  # Predicted change map at x1/16 scale
         outputs.append(p_c4)  # x1/16 scale
-        _c4_up = resize(_c4, size=c1_2.size()[2:], mode='bilinear', align_corners=False)
+        _c4_up = resize(_c4, size=c1_2.size()[2:], mode="bilinear", align_corners=False)
 
-        _c3_1 = self.linear_c3(c3_1).permute(0, 2, 1).reshape(n, -1, c3_1.shape[2], c3_1.shape[3])
-        _c3_2 = self.linear_c3(c3_2).permute(0, 2, 1).reshape(n, -1, c3_2.shape[2], c3_2.shape[3])
-        _c3 = self.diff_c3(torch.cat((F.interpolate(_c4, scale_factor=2, mode="bilinear"), _c3_1, _c3_2),
-                                     dim=1))  # Difference of features at x1/8 scale
+        _c3_1 = (
+            self.linear_c3(c3_1)
+            .permute(0, 2, 1)
+            .reshape(n, -1, c3_1.shape[2], c3_1.shape[3])
+        )
+        _c3_2 = (
+            self.linear_c3(c3_2)
+            .permute(0, 2, 1)
+            .reshape(n, -1, c3_2.shape[2], c3_2.shape[3])
+        )
+        _c3 = self.diff_c3(
+            torch.cat(
+                (F.interpolate(_c4, scale_factor=2, mode="bilinear"), _c3_1, _c3_2),
+                dim=1,
+            )
+        )  # Difference of features at x1/8 scale
         p_c3 = self.make_pred_c3(_c3)  # Predicted change map at x1/8 scale
         outputs.append(p_c3)  # x1/8 scale
-        _c3_up = resize(_c3, size=c1_2.size()[2:], mode='bilinear', align_corners=False)
+        _c3_up = resize(_c3, size=c1_2.size()[2:], mode="bilinear", align_corners=False)
 
-        _c2_1 = self.linear_c2(c2_1).permute(0, 2, 1).reshape(n, -1, c2_1.shape[2], c2_1.shape[3])
-        _c2_2 = self.linear_c2(c2_2).permute(0, 2, 1).reshape(n, -1, c2_2.shape[2], c2_2.shape[3])
-        _c2 = self.diff_c2(torch.cat((F.interpolate(_c3, scale_factor=2, mode="bilinear"), _c2_1, _c2_2),
-                                     dim=1))  # Difference of features at x1/4 scale
+        _c2_1 = (
+            self.linear_c2(c2_1)
+            .permute(0, 2, 1)
+            .reshape(n, -1, c2_1.shape[2], c2_1.shape[3])
+        )
+        _c2_2 = (
+            self.linear_c2(c2_2)
+            .permute(0, 2, 1)
+            .reshape(n, -1, c2_2.shape[2], c2_2.shape[3])
+        )
+        _c2 = self.diff_c2(
+            torch.cat(
+                (F.interpolate(_c3, scale_factor=2, mode="bilinear"), _c2_1, _c2_2),
+                dim=1,
+            )
+        )  # Difference of features at x1/4 scale
         p_c2 = self.make_pred_c2(_c2)  # Predicted change map at x1/4 scale
         outputs.append(p_c2)  # x1/4 scale
-        _c2_up = resize(_c2, size=c1_2.size()[2:], mode='bilinear', align_corners=False)
+        _c2_up = resize(_c2, size=c1_2.size()[2:], mode="bilinear", align_corners=False)
 
-        _c1_1 = self.linear_c1(c1_1).permute(0, 2, 1).reshape(n, -1, c1_1.shape[2], c1_1.shape[3])
-        _c1_2 = self.linear_c1(c1_2).permute(0, 2, 1).reshape(n, -1, c1_2.shape[2], c1_2.shape[3])
-        _c1 = self.diff_c1(torch.cat((F.interpolate(_c2, scale_factor=2, mode="bilinear"), _c1_1, _c1_2),
-                                     dim=1))  # Difference of features at x1/2 scale
+        _c1_1 = (
+            self.linear_c1(c1_1)
+            .permute(0, 2, 1)
+            .reshape(n, -1, c1_1.shape[2], c1_1.shape[3])
+        )
+        _c1_2 = (
+            self.linear_c1(c1_2)
+            .permute(0, 2, 1)
+            .reshape(n, -1, c1_2.shape[2], c1_2.shape[3])
+        )
+        _c1 = self.diff_c1(
+            torch.cat(
+                (F.interpolate(_c2, scale_factor=2, mode="bilinear"), _c1_1, _c1_2),
+                dim=1,
+            )
+        )  # Difference of features at x1/2 scale
         p_c1 = self.make_pred_c1(_c1)  # Predicted change map at x1/2 scale
         outputs.append(p_c1)  # x1/2 scale
 
@@ -1317,26 +1882,42 @@ class DecoderTransformer_x2(nn.Module):
 
 # ChangeFormerV4:
 class ChangeFormerV4(nn.Module):
-
     def __init__(self, input_nc=3, output_nc=2, decoder_softmax=False):
-        super(ChangeFormerV4, self).__init__()
+        super().__init__()
         # Transformer Encoder
         self.embed_dims = [32, 64, 128, 320, 512]
         self.depths = [3, 3, 4, 12, 3]  # [3, 3, 6, 18, 3]
         self.embedding_dim = 256
 
-        self.Tenc_x2 = EncoderTransformer_x2(img_size=256, patch_size=3, in_chans=input_nc, num_classes=output_nc,
-                                             embed_dims=self.embed_dims,
-                                             num_heads=[2, 2, 4, 8, 16], mlp_ratios=[2, 2, 2, 2, 2], qkv_bias=False,
-                                             qk_scale=None, drop_rate=0.,
-                                             attn_drop_rate=0., drop_path_rate=0., norm_layer=nn.LayerNorm,
-                                             depths=self.depths, sr_ratios=[8, 4, 2, 1, 1])
+        self.Tenc_x2 = EncoderTransformer_x2(
+            img_size=256,
+            patch_size=3,
+            in_chans=input_nc,
+            num_classes=output_nc,
+            embed_dims=self.embed_dims,
+            num_heads=[2, 2, 4, 8, 16],
+            mlp_ratios=[2, 2, 2, 2, 2],
+            qkv_bias=False,
+            qk_scale=None,
+            drop_rate=0.0,
+            attn_drop_rate=0.0,
+            drop_path_rate=0.0,
+            norm_layer=nn.LayerNorm,
+            depths=self.depths,
+            sr_ratios=[8, 4, 2, 1, 1],
+        )
 
         # Transformer Decoder
-        self.TDec_x2 = DecoderTransformer_x2(input_transform='multiple_select', in_index=[0, 1, 2, 3, 4],
-                                             align_corners=True,
-                                             in_channels=self.embed_dims, embedding_dim=256, output_nc=output_nc,
-                                             decoder_softmax=decoder_softmax, feature_strides=[2, 4, 8, 16, 32])
+        self.TDec_x2 = DecoderTransformer_x2(
+            input_transform="multiple_select",
+            in_index=[0, 1, 2, 3, 4],
+            align_corners=True,
+            in_channels=self.embed_dims,
+            embedding_dim=256,
+            output_nc=output_nc,
+            decoder_softmax=decoder_softmax,
+            feature_strides=[2, 4, 8, 16, 32],
+        )
 
     def forward(self, x1, x2):
         [fx1, fx2] = [self.Tenc_x2(x1), self.Tenc_x2(x2)]
@@ -1352,70 +1933,149 @@ class ChangeFormerV4(nn.Module):
 
 # Transormer Ecoder with x2, x4, x8, x16 scales
 class EncoderTransformer_v3(nn.Module):
-    def __init__(self, img_size=256, patch_size=3, in_chans=3, num_classes=2, embed_dims=[32, 64, 128, 256],
-                 num_heads=[2, 2, 4, 8], mlp_ratios=[4, 4, 4, 4], qkv_bias=True, qk_scale=None, drop_rate=0.,
-                 attn_drop_rate=0., drop_path_rate=0., norm_layer=nn.LayerNorm,
-                 depths=[3, 3, 6, 18], sr_ratios=[8, 4, 2, 1]):
+    def __init__(
+        self,
+        img_size=256,
+        patch_size=3,
+        in_chans=3,
+        num_classes=2,
+        embed_dims=[32, 64, 128, 256],
+        num_heads=[2, 2, 4, 8],
+        mlp_ratios=[4, 4, 4, 4],
+        qkv_bias=True,
+        qk_scale=None,
+        drop_rate=0.0,
+        attn_drop_rate=0.0,
+        drop_path_rate=0.0,
+        norm_layer=nn.LayerNorm,
+        depths=[3, 3, 6, 18],
+        sr_ratios=[8, 4, 2, 1],
+    ):
         super().__init__()
         self.num_classes = num_classes
         self.depths = depths
         self.embed_dims = embed_dims
 
         # patch embedding definitions
-        self.patch_embed1 = OverlapPatchEmbed(img_size=img_size, patch_size=7, stride=4, in_chans=in_chans,
-                                              embed_dim=embed_dims[0])
-        self.patch_embed2 = OverlapPatchEmbed(img_size=img_size // 4, patch_size=patch_size, stride=2,
-                                              in_chans=embed_dims[0],
-                                              embed_dim=embed_dims[1])
-        self.patch_embed3 = OverlapPatchEmbed(img_size=img_size // 8, patch_size=patch_size, stride=2,
-                                              in_chans=embed_dims[1],
-                                              embed_dim=embed_dims[2])
-        self.patch_embed4 = OverlapPatchEmbed(img_size=img_size // 16, patch_size=patch_size, stride=2,
-                                              in_chans=embed_dims[2],
-                                              embed_dim=embed_dims[3])
+        self.patch_embed1 = OverlapPatchEmbed(
+            img_size=img_size,
+            patch_size=7,
+            stride=4,
+            in_chans=in_chans,
+            embed_dim=embed_dims[0],
+        )
+        self.patch_embed2 = OverlapPatchEmbed(
+            img_size=img_size // 4,
+            patch_size=patch_size,
+            stride=2,
+            in_chans=embed_dims[0],
+            embed_dim=embed_dims[1],
+        )
+        self.patch_embed3 = OverlapPatchEmbed(
+            img_size=img_size // 8,
+            patch_size=patch_size,
+            stride=2,
+            in_chans=embed_dims[1],
+            embed_dim=embed_dims[2],
+        )
+        self.patch_embed4 = OverlapPatchEmbed(
+            img_size=img_size // 16,
+            patch_size=patch_size,
+            stride=2,
+            in_chans=embed_dims[2],
+            embed_dim=embed_dims[3],
+        )
 
         # Stage-1 (x1/4 scale)
         dpr = [x.item() for x in torch.linspace(0, drop_path_rate, sum(depths))]
         cur = 0
-        self.block1 = nn.ModuleList([Block(
-            dim=embed_dims[0], num_heads=num_heads[0], mlp_ratio=mlp_ratios[0], qkv_bias=qkv_bias, qk_scale=qk_scale,
-            drop=drop_rate, attn_drop=attn_drop_rate, drop_path=dpr[cur + i], norm_layer=norm_layer,
-            sr_ratio=sr_ratios[0])
-            for i in range(depths[0])])
+        self.block1 = nn.ModuleList(
+            [
+                Block(
+                    dim=embed_dims[0],
+                    num_heads=num_heads[0],
+                    mlp_ratio=mlp_ratios[0],
+                    qkv_bias=qkv_bias,
+                    qk_scale=qk_scale,
+                    drop=drop_rate,
+                    attn_drop=attn_drop_rate,
+                    drop_path=dpr[cur + i],
+                    norm_layer=norm_layer,
+                    sr_ratio=sr_ratios[0],
+                )
+                for i in range(depths[0])
+            ]
+        )
         self.norm1 = norm_layer(embed_dims[0])
 
         # Stage-2 (x1/8 scale)
         cur += depths[0]
-        self.block2 = nn.ModuleList([Block(
-            dim=embed_dims[1], num_heads=num_heads[1], mlp_ratio=mlp_ratios[1], qkv_bias=qkv_bias, qk_scale=qk_scale,
-            drop=drop_rate, attn_drop=attn_drop_rate, drop_path=dpr[cur + i], norm_layer=norm_layer,
-            sr_ratio=sr_ratios[1])
-            for i in range(depths[1])])
+        self.block2 = nn.ModuleList(
+            [
+                Block(
+                    dim=embed_dims[1],
+                    num_heads=num_heads[1],
+                    mlp_ratio=mlp_ratios[1],
+                    qkv_bias=qkv_bias,
+                    qk_scale=qk_scale,
+                    drop=drop_rate,
+                    attn_drop=attn_drop_rate,
+                    drop_path=dpr[cur + i],
+                    norm_layer=norm_layer,
+                    sr_ratio=sr_ratios[1],
+                )
+                for i in range(depths[1])
+            ]
+        )
         self.norm2 = norm_layer(embed_dims[1])
 
         # Stage-3 (x1/16 scale)
         cur += depths[1]
-        self.block3 = nn.ModuleList([Block(
-            dim=embed_dims[2], num_heads=num_heads[2], mlp_ratio=mlp_ratios[2], qkv_bias=qkv_bias, qk_scale=qk_scale,
-            drop=drop_rate, attn_drop=attn_drop_rate, drop_path=dpr[cur + i], norm_layer=norm_layer,
-            sr_ratio=sr_ratios[2])
-            for i in range(depths[2])])
+        self.block3 = nn.ModuleList(
+            [
+                Block(
+                    dim=embed_dims[2],
+                    num_heads=num_heads[2],
+                    mlp_ratio=mlp_ratios[2],
+                    qkv_bias=qkv_bias,
+                    qk_scale=qk_scale,
+                    drop=drop_rate,
+                    attn_drop=attn_drop_rate,
+                    drop_path=dpr[cur + i],
+                    norm_layer=norm_layer,
+                    sr_ratio=sr_ratios[2],
+                )
+                for i in range(depths[2])
+            ]
+        )
         self.norm3 = norm_layer(embed_dims[2])
 
         # Stage-4 (x1/32 scale)
         cur += depths[2]
-        self.block4 = nn.ModuleList([Block(
-            dim=embed_dims[3], num_heads=num_heads[3], mlp_ratio=mlp_ratios[3], qkv_bias=qkv_bias, qk_scale=qk_scale,
-            drop=drop_rate, attn_drop=attn_drop_rate, drop_path=dpr[cur + i], norm_layer=norm_layer,
-            sr_ratio=sr_ratios[3])
-            for i in range(depths[3])])
+        self.block4 = nn.ModuleList(
+            [
+                Block(
+                    dim=embed_dims[3],
+                    num_heads=num_heads[3],
+                    mlp_ratio=mlp_ratios[3],
+                    qkv_bias=qkv_bias,
+                    qk_scale=qk_scale,
+                    drop=drop_rate,
+                    attn_drop=attn_drop_rate,
+                    drop_path=dpr[cur + i],
+                    norm_layer=norm_layer,
+                    sr_ratio=sr_ratios[3],
+                )
+                for i in range(depths[3])
+            ]
+        )
         self.norm4 = norm_layer(embed_dims[3])
 
         self.apply(self._init_weights)
 
     def _init_weights(self, m):
         if isinstance(m, nn.Linear):
-            trunc_normal_(m.weight, std=.02)
+            trunc_normal_(m.weight, std=0.02)
             if isinstance(m, nn.Linear) and m.bias is not None:
                 nn.init.constant_(m.bias, 0)
         elif isinstance(m, nn.LayerNorm):
@@ -1493,10 +2153,18 @@ class DecoderTransformer_v3(nn.Module):
     Transformer Decoder
     """
 
-    def __init__(self, input_transform='multiple_select', in_index=[0, 1, 2, 3], align_corners=True,
-                 in_channels=[32, 64, 128, 256], embedding_dim=64, output_nc=2,
-                 decoder_softmax=False, feature_strides=[2, 4, 8, 16]):
-        super(DecoderTransformer_v3, self).__init__()
+    def __init__(
+        self,
+        input_transform="multiple_select",
+        in_index=[0, 1, 2, 3],
+        align_corners=True,
+        in_channels=[32, 64, 128, 256],
+        embedding_dim=64,
+        output_nc=2,
+        decoder_softmax=False,
+        feature_strides=[2, 4, 8, 16],
+    ):
+        super().__init__()
         # assert
         assert len(feature_strides) == len(in_channels)
         assert min(feature_strides) == feature_strides[0]
@@ -1509,7 +2177,9 @@ class DecoderTransformer_v3(nn.Module):
         self.in_channels = in_channels
         self.embedding_dim = embedding_dim
         self.output_nc = output_nc
-        c1_in_channels, c2_in_channels, c3_in_channels, c4_in_channels = self.in_channels
+        c1_in_channels, c2_in_channels, c3_in_channels, c4_in_channels = (
+            self.in_channels
+        )
 
         # MLP decoder heads
         self.linear_c4 = MLP(input_dim=c4_in_channels, embed_dim=self.embedding_dim)
@@ -1518,57 +2188,87 @@ class DecoderTransformer_v3(nn.Module):
         self.linear_c1 = MLP(input_dim=c1_in_channels, embed_dim=self.embedding_dim)
 
         # convolutional Difference Modules
-        self.diff_c4 = conv_diff(in_channels=2 * self.embedding_dim, out_channels=self.embedding_dim)
-        self.diff_c3 = conv_diff(in_channels=2 * self.embedding_dim, out_channels=self.embedding_dim)
-        self.diff_c2 = conv_diff(in_channels=2 * self.embedding_dim, out_channels=self.embedding_dim)
-        self.diff_c1 = conv_diff(in_channels=2 * self.embedding_dim, out_channels=self.embedding_dim)
+        self.diff_c4 = conv_diff(
+            in_channels=2 * self.embedding_dim, out_channels=self.embedding_dim
+        )
+        self.diff_c3 = conv_diff(
+            in_channels=2 * self.embedding_dim, out_channels=self.embedding_dim
+        )
+        self.diff_c2 = conv_diff(
+            in_channels=2 * self.embedding_dim, out_channels=self.embedding_dim
+        )
+        self.diff_c1 = conv_diff(
+            in_channels=2 * self.embedding_dim, out_channels=self.embedding_dim
+        )
 
         # taking outputs from middle of the encoder
-        self.make_pred_c4 = make_prediction(in_channels=self.embedding_dim, out_channels=self.output_nc)
-        self.make_pred_c3 = make_prediction(in_channels=self.embedding_dim, out_channels=self.output_nc)
-        self.make_pred_c2 = make_prediction(in_channels=self.embedding_dim, out_channels=self.output_nc)
-        self.make_pred_c1 = make_prediction(in_channels=self.embedding_dim, out_channels=self.output_nc)
+        self.make_pred_c4 = make_prediction(
+            in_channels=self.embedding_dim, out_channels=self.output_nc
+        )
+        self.make_pred_c3 = make_prediction(
+            in_channels=self.embedding_dim, out_channels=self.output_nc
+        )
+        self.make_pred_c2 = make_prediction(
+            in_channels=self.embedding_dim, out_channels=self.output_nc
+        )
+        self.make_pred_c1 = make_prediction(
+            in_channels=self.embedding_dim, out_channels=self.output_nc
+        )
 
         # Final linear fusion layer
         self.linear_fuse = nn.Sequential(
-            nn.Conv2d(in_channels=self.embedding_dim * len(in_channels), out_channels=self.embedding_dim,
-                      kernel_size=1),
-            nn.BatchNorm2d(self.embedding_dim)
+            nn.Conv2d(
+                in_channels=self.embedding_dim * len(in_channels),
+                out_channels=self.embedding_dim,
+                kernel_size=1,
+            ),
+            nn.BatchNorm2d(self.embedding_dim),
         )
 
         # Decoder dropout (regularization after fusion)
         self.dropout = nn.Dropout2d(p=0.1)
 
         # Final predction head
-        self.convd2x = UpsampleConvLayer(self.embedding_dim, self.embedding_dim, kernel_size=4, stride=2)
+        self.convd2x = UpsampleConvLayer(
+            self.embedding_dim, self.embedding_dim, kernel_size=4, stride=2
+        )
         self.dense_2x = nn.Sequential(ResidualBlock(self.embedding_dim))
-        self.convd1x = UpsampleConvLayer(self.embedding_dim, self.embedding_dim, kernel_size=4, stride=2)
+        self.convd1x = UpsampleConvLayer(
+            self.embedding_dim, self.embedding_dim, kernel_size=4, stride=2
+        )
         self.dense_1x = nn.Sequential(ResidualBlock(self.embedding_dim))
-        self.change_probability = ConvLayer(self.embedding_dim, self.output_nc, kernel_size=3, stride=1, padding=1)
+        self.change_probability = ConvLayer(
+            self.embedding_dim, self.output_nc, kernel_size=3, stride=1, padding=1
+        )
 
         # Final activation (applied only when decoder_softmax=True)
         self.apply_output_activation = decoder_softmax
         self.active = nn.Softmax(dim=1)
 
     def _transform_inputs(self, inputs):
-        """Transform inputs for decoder.
+        """
+        Transform inputs for decoder.
+
         Args:
             inputs (list[Tensor]): List of multi-level img features.
+
         Returns:
             Tensor: The transformed inputs
-        """
 
-        if self.input_transform == 'resize_concat':
+        """
+        if self.input_transform == "resize_concat":
             inputs = [inputs[i] for i in self.in_index]
             upsampled_inputs = [
                 resize(
                     input=x,
                     size=inputs[0].shape[2:],
-                    mode='bilinear',
-                    align_corners=self.align_corners) for x in inputs
+                    mode="bilinear",
+                    align_corners=self.align_corners,
+                )
+                for x in inputs
             ]
             inputs = torch.cat(upsampled_inputs, dim=1)
-        elif self.input_transform == 'multiple_select':
+        elif self.input_transform == "multiple_select":
             inputs = [inputs[i] for i in self.in_index]
         else:
             inputs = inputs[self.in_index]
@@ -1589,33 +2289,71 @@ class DecoderTransformer_v3(nn.Module):
 
         outputs = []
         # Stage 4: x1/32 scale
-        _c4_1 = self.linear_c4(c4_1).permute(0, 2, 1).reshape(n, -1, c4_1.shape[2], c4_1.shape[3])
-        _c4_2 = self.linear_c4(c4_2).permute(0, 2, 1).reshape(n, -1, c4_2.shape[2], c4_2.shape[3])
+        _c4_1 = (
+            self.linear_c4(c4_1)
+            .permute(0, 2, 1)
+            .reshape(n, -1, c4_1.shape[2], c4_1.shape[3])
+        )
+        _c4_2 = (
+            self.linear_c4(c4_2)
+            .permute(0, 2, 1)
+            .reshape(n, -1, c4_2.shape[2], c4_2.shape[3])
+        )
         _c4 = self.diff_c4(torch.cat((_c4_1, _c4_2), dim=1))
         p_c4 = self.make_pred_c4(_c4)
         outputs.append(p_c4)
-        _c4_up = resize(_c4, size=c1_2.size()[2:], mode='bilinear', align_corners=False)
+        _c4_up = resize(_c4, size=c1_2.size()[2:], mode="bilinear", align_corners=False)
 
         # Stage 3: x1/16 scale (use c3's size as target instead of scale_factor=2)
-        _c3_1 = self.linear_c3(c3_1).permute(0, 2, 1).reshape(n, -1, c3_1.shape[2], c3_1.shape[3])
-        _c3_2 = self.linear_c3(c3_2).permute(0, 2, 1).reshape(n, -1, c3_2.shape[2], c3_2.shape[3])
-        _c3 = self.diff_c3(torch.cat((_c3_1, _c3_2), dim=1)) + F.interpolate(_c4, size=c3_1.shape[2:], mode="bilinear", align_corners=False)
+        _c3_1 = (
+            self.linear_c3(c3_1)
+            .permute(0, 2, 1)
+            .reshape(n, -1, c3_1.shape[2], c3_1.shape[3])
+        )
+        _c3_2 = (
+            self.linear_c3(c3_2)
+            .permute(0, 2, 1)
+            .reshape(n, -1, c3_2.shape[2], c3_2.shape[3])
+        )
+        _c3 = self.diff_c3(torch.cat((_c3_1, _c3_2), dim=1)) + F.interpolate(
+            _c4, size=c3_1.shape[2:], mode="bilinear", align_corners=False
+        )
         p_c3 = self.make_pred_c3(_c3)
         outputs.append(p_c3)
-        _c3_up = resize(_c3, size=c1_2.size()[2:], mode='bilinear', align_corners=False)
+        _c3_up = resize(_c3, size=c1_2.size()[2:], mode="bilinear", align_corners=False)
 
         # Stage 2: x1/8 scale (use c2's size as target)
-        _c2_1 = self.linear_c2(c2_1).permute(0, 2, 1).reshape(n, -1, c2_1.shape[2], c2_1.shape[3])
-        _c2_2 = self.linear_c2(c2_2).permute(0, 2, 1).reshape(n, -1, c2_2.shape[2], c2_2.shape[3])
-        _c2 = self.diff_c2(torch.cat((_c2_1, _c2_2), dim=1)) + F.interpolate(_c3, size=c2_1.shape[2:], mode="bilinear", align_corners=False)
+        _c2_1 = (
+            self.linear_c2(c2_1)
+            .permute(0, 2, 1)
+            .reshape(n, -1, c2_1.shape[2], c2_1.shape[3])
+        )
+        _c2_2 = (
+            self.linear_c2(c2_2)
+            .permute(0, 2, 1)
+            .reshape(n, -1, c2_2.shape[2], c2_2.shape[3])
+        )
+        _c2 = self.diff_c2(torch.cat((_c2_1, _c2_2), dim=1)) + F.interpolate(
+            _c3, size=c2_1.shape[2:], mode="bilinear", align_corners=False
+        )
         p_c2 = self.make_pred_c2(_c2)
         outputs.append(p_c2)
-        _c2_up = resize(_c2, size=c1_2.size()[2:], mode='bilinear', align_corners=False)
+        _c2_up = resize(_c2, size=c1_2.size()[2:], mode="bilinear", align_corners=False)
 
         # Stage 1: x1/4 scale (use c1's size as target)
-        _c1_1 = self.linear_c1(c1_1).permute(0, 2, 1).reshape(n, -1, c1_1.shape[2], c1_1.shape[3])
-        _c1_2 = self.linear_c1(c1_2).permute(0, 2, 1).reshape(n, -1, c1_2.shape[2], c1_2.shape[3])
-        _c1 = self.diff_c1(torch.cat((_c1_1, _c1_2), dim=1)) + F.interpolate(_c2, size=c1_1.shape[2:], mode="bilinear", align_corners=False)
+        _c1_1 = (
+            self.linear_c1(c1_1)
+            .permute(0, 2, 1)
+            .reshape(n, -1, c1_1.shape[2], c1_1.shape[3])
+        )
+        _c1_2 = (
+            self.linear_c1(c1_2)
+            .permute(0, 2, 1)
+            .reshape(n, -1, c1_2.shape[2], c1_2.shape[3])
+        )
+        _c1 = self.diff_c1(torch.cat((_c1_1, _c1_2), dim=1)) + F.interpolate(
+            _c2, size=c1_1.shape[2:], mode="bilinear", align_corners=False
+        )
         p_c1 = self.make_pred_c1(_c1)
         outputs.append(p_c1)
 
@@ -1651,9 +2389,8 @@ class DecoderTransformer_v3(nn.Module):
 
 # ChangeFormerV5:
 class ChangeFormerV5(nn.Module):
-
     def __init__(self, input_nc=3, output_nc=2, decoder_softmax=False, embed_dim=256):
-        super(ChangeFormerV5, self).__init__()
+        super().__init__()
         # Transformer Encoder
         self.embed_dims = [64, 128, 320, 512]
         self.depths = [3, 6, 16, 3]  # [3, 3, 6, 18, 3]
@@ -1662,20 +2399,35 @@ class ChangeFormerV5(nn.Module):
         self.attn_drop = 0.0
         self.drop_path_rate = 0.1
 
-        self.Tenc_x2 = EncoderTransformer_v3(img_size=256, patch_size=4, in_chans=input_nc, num_classes=output_nc,
-                                             embed_dims=self.embed_dims,
-                                             num_heads=[1, 2, 5, 8], mlp_ratios=[4, 4, 4, 4], qkv_bias=True,
-                                             qk_scale=None, drop_rate=self.drop_rate,
-                                             attn_drop_rate=self.attn_drop, drop_path_rate=self.drop_path_rate,
-                                             norm_layer=partial(nn.LayerNorm, eps=1e-6),
-                                             depths=self.depths, sr_ratios=[8, 4, 2, 1])
+        self.Tenc_x2 = EncoderTransformer_v3(
+            img_size=256,
+            patch_size=4,
+            in_chans=input_nc,
+            num_classes=output_nc,
+            embed_dims=self.embed_dims,
+            num_heads=[1, 2, 5, 8],
+            mlp_ratios=[4, 4, 4, 4],
+            qkv_bias=True,
+            qk_scale=None,
+            drop_rate=self.drop_rate,
+            attn_drop_rate=self.attn_drop,
+            drop_path_rate=self.drop_path_rate,
+            norm_layer=partial(nn.LayerNorm, eps=1e-6),
+            depths=self.depths,
+            sr_ratios=[8, 4, 2, 1],
+        )
 
         # Transformer Decoder
-        self.TDec_x2 = DecoderTransformer_v3(input_transform='multiple_select', in_index=[0, 1, 2, 3],
-                                             align_corners=False,
-                                             in_channels=self.embed_dims, embedding_dim=self.embedding_dim,
-                                             output_nc=output_nc,
-                                             decoder_softmax=decoder_softmax, feature_strides=[2, 4, 8, 16])
+        self.TDec_x2 = DecoderTransformer_v3(
+            input_transform="multiple_select",
+            in_index=[0, 1, 2, 3],
+            align_corners=False,
+            in_channels=self.embed_dims,
+            embedding_dim=self.embedding_dim,
+            output_nc=output_nc,
+            decoder_softmax=decoder_softmax,
+            feature_strides=[2, 4, 8, 16],
+        )
 
     def forward(self, x1, x2):
         [fx1, fx2] = [self.Tenc_x2(x1), self.Tenc_x2(x2)]
@@ -1691,32 +2443,50 @@ class ChangeFormerV5(nn.Module):
 
 # ChangeFormerV6:
 class ChangeFormerV6(nn.Module):
-
     def __init__(self, input_nc=3, output_nc=2, decoder_softmax=False, embed_dim=256):
-        super(ChangeFormerV6, self).__init__()
+        super().__init__()
         # Transformer Encoder
         self.embed_dims = [64, 128, 320, 512]
-        self.depths = [3, 4, 6, 3]  # balanced: more capacity than [3,3,4,3], lighter than V5's [3,6,16,3]
+        self.depths = [
+            3,
+            4,
+            6,
+            3,
+        ]  # balanced: more capacity than [3,3,4,3], lighter than V5's [3,6,16,3]
         self.embedding_dim = embed_dim
         self.drop_rate = 0.1
         self.attn_drop = 0.1
         self.drop_path_rate = 0.1
 
-        self.Tenc_x2 = EncoderTransformer_v3(img_size=256, patch_size=3, in_chans=input_nc, num_classes=output_nc,
-                                             embed_dims=self.embed_dims,
-                                             num_heads=[1, 2, 4, 8], mlp_ratios=[4, 4, 4, 4], qkv_bias=True,
-                                             qk_scale=None, drop_rate=self.drop_rate,
-                                             attn_drop_rate=self.attn_drop, drop_path_rate=self.drop_path_rate,
-                                             norm_layer=partial(nn.LayerNorm, eps=1e-6),
-                                             depths=self.depths, sr_ratios=[8, 4, 2, 1])
+        self.Tenc_x2 = EncoderTransformer_v3(
+            img_size=256,
+            patch_size=3,
+            in_chans=input_nc,
+            num_classes=output_nc,
+            embed_dims=self.embed_dims,
+            num_heads=[1, 2, 4, 8],
+            mlp_ratios=[4, 4, 4, 4],
+            qkv_bias=True,
+            qk_scale=None,
+            drop_rate=self.drop_rate,
+            attn_drop_rate=self.attn_drop,
+            drop_path_rate=self.drop_path_rate,
+            norm_layer=partial(nn.LayerNorm, eps=1e-6),
+            depths=self.depths,
+            sr_ratios=[8, 4, 2, 1],
+        )
 
         # Transformer Decoder
-        self.TDec_x2 = DecoderTransformer_v3(input_transform='multiple_select', in_index=[0, 1, 2, 3],
-                                             align_corners=False,
-                                             in_channels=self.embed_dims, embedding_dim=self.embedding_dim,
-                                             output_nc=output_nc,
-                                             decoder_softmax=decoder_softmax,
-                                             feature_strides=[4, 8, 16, 32])
+        self.TDec_x2 = DecoderTransformer_v3(
+            input_transform="multiple_select",
+            in_index=[0, 1, 2, 3],
+            align_corners=False,
+            in_channels=self.embed_dims,
+            embedding_dim=self.embedding_dim,
+            output_nc=output_nc,
+            decoder_softmax=decoder_softmax,
+            feature_strides=[4, 8, 16, 32],
+        )
 
     def forward(self, x1, x2):
         [fx1, fx2] = [self.Tenc_x2(x1), self.Tenc_x2(x2)]
@@ -1731,15 +2501,22 @@ class ChangeFormerV6(nn.Module):
 
 
 class SmoothUpsampleConv(nn.Module):
-    """Upsample via bilinear interpolation + Conv2d (no checkerboard artifacts).
+    """
+    Upsample via bilinear interpolation + Conv2d (no checkerboard artifacts).
 
     Reference: Odena et al., "Deconvolution and Checkerboard Artifacts", Distill 2016.
     """
 
-    def __init__(self, in_channels: int, out_channels: int, scale_factor: int = 2) -> None:
+    def __init__(
+        self, in_channels: int, out_channels: int, scale_factor: int = 2
+    ) -> None:
         super().__init__()
-        self.up = nn.Upsample(scale_factor=scale_factor, mode='bilinear', align_corners=False)
-        self.conv = nn.Conv2d(in_channels, out_channels, kernel_size=3, stride=1, padding=1)
+        self.up = nn.Upsample(
+            scale_factor=scale_factor, mode="bilinear", align_corners=False
+        )
+        self.conv = nn.Conv2d(
+            in_channels, out_channels, kernel_size=3, stride=1, padding=1
+        )
         self.bn = nn.BatchNorm2d(out_channels)
 
     def forward(self, x):
@@ -1752,9 +2529,18 @@ class SmoothUpsampleConv(nn.Module):
 class DecoderTransformer_v4(nn.Module):
     """Transformer Decoder v4 — uses SmoothUpsampleConv instead of ConvTranspose2d."""
 
-    def __init__(self, input_transform='multiple_select', in_index=[0, 1, 2, 3], align_corners=False,
-                 in_channels=[64, 128, 320, 512], embedding_dim=256, output_nc=2,
-                 decoder_softmax=False, feature_strides=[4, 8, 16, 32], dropout_rate=0.1):
+    def __init__(
+        self,
+        input_transform="multiple_select",
+        in_index=[0, 1, 2, 3],
+        align_corners=False,
+        in_channels=[64, 128, 320, 512],
+        embedding_dim=256,
+        output_nc=2,
+        decoder_softmax=False,
+        feature_strides=[4, 8, 16, 32],
+        dropout_rate=0.1,
+    ):
         super().__init__()
         assert len(feature_strides) == len(in_channels)
         self.feature_strides = feature_strides
@@ -1764,25 +2550,45 @@ class DecoderTransformer_v4(nn.Module):
         self.in_channels = in_channels
         self.embedding_dim = embedding_dim
         self.output_nc = output_nc
-        c1_in_channels, c2_in_channels, c3_in_channels, c4_in_channels = self.in_channels
+        c1_in_channels, c2_in_channels, c3_in_channels, c4_in_channels = (
+            self.in_channels
+        )
 
         self.linear_c4 = MLP(input_dim=c4_in_channels, embed_dim=self.embedding_dim)
         self.linear_c3 = MLP(input_dim=c3_in_channels, embed_dim=self.embedding_dim)
         self.linear_c2 = MLP(input_dim=c2_in_channels, embed_dim=self.embedding_dim)
         self.linear_c1 = MLP(input_dim=c1_in_channels, embed_dim=self.embedding_dim)
 
-        self.diff_c4 = conv_diff(in_channels=2 * self.embedding_dim, out_channels=self.embedding_dim)
-        self.diff_c3 = conv_diff(in_channels=2 * self.embedding_dim, out_channels=self.embedding_dim)
-        self.diff_c2 = conv_diff(in_channels=2 * self.embedding_dim, out_channels=self.embedding_dim)
-        self.diff_c1 = conv_diff(in_channels=2 * self.embedding_dim, out_channels=self.embedding_dim)
+        self.diff_c4 = conv_diff(
+            in_channels=2 * self.embedding_dim, out_channels=self.embedding_dim
+        )
+        self.diff_c3 = conv_diff(
+            in_channels=2 * self.embedding_dim, out_channels=self.embedding_dim
+        )
+        self.diff_c2 = conv_diff(
+            in_channels=2 * self.embedding_dim, out_channels=self.embedding_dim
+        )
+        self.diff_c1 = conv_diff(
+            in_channels=2 * self.embedding_dim, out_channels=self.embedding_dim
+        )
 
-        self.make_pred_c4 = make_prediction(in_channels=self.embedding_dim, out_channels=self.output_nc)
-        self.make_pred_c3 = make_prediction(in_channels=self.embedding_dim, out_channels=self.output_nc)
-        self.make_pred_c2 = make_prediction(in_channels=self.embedding_dim, out_channels=self.output_nc)
-        self.make_pred_c1 = make_prediction(in_channels=self.embedding_dim, out_channels=self.output_nc)
+        self.make_pred_c4 = make_prediction(
+            in_channels=self.embedding_dim, out_channels=self.output_nc
+        )
+        self.make_pred_c3 = make_prediction(
+            in_channels=self.embedding_dim, out_channels=self.output_nc
+        )
+        self.make_pred_c2 = make_prediction(
+            in_channels=self.embedding_dim, out_channels=self.output_nc
+        )
+        self.make_pred_c1 = make_prediction(
+            in_channels=self.embedding_dim, out_channels=self.output_nc
+        )
 
         self.linear_fuse = nn.Sequential(
-            nn.Conv2d(self.embedding_dim * len(in_channels), self.embedding_dim, kernel_size=1),
+            nn.Conv2d(
+                self.embedding_dim * len(in_channels), self.embedding_dim, kernel_size=1
+            ),
             nn.BatchNorm2d(self.embedding_dim),
         )
         self.dropout = nn.Dropout2d(p=dropout_rate)
@@ -1792,13 +2598,15 @@ class DecoderTransformer_v4(nn.Module):
         self.dense_2x = nn.Sequential(ResidualBlock(self.embedding_dim))
         self.up2x_2 = SmoothUpsampleConv(self.embedding_dim, self.embedding_dim)
         self.dense_1x = nn.Sequential(ResidualBlock(self.embedding_dim))
-        self.change_probability = ConvLayer(self.embedding_dim, self.output_nc, kernel_size=3, stride=1, padding=1)
+        self.change_probability = ConvLayer(
+            self.embedding_dim, self.output_nc, kernel_size=3, stride=1, padding=1
+        )
 
         self.apply_output_activation = decoder_softmax
         self.active = nn.Softmax(dim=1)
 
     def _transform_inputs(self, inputs):
-        if self.input_transform == 'multiple_select':
+        if self.input_transform == "multiple_select":
             return [inputs[i] for i in self.in_index]
         return inputs
 
@@ -1810,27 +2618,65 @@ class DecoderTransformer_v4(nn.Module):
         n = c4_1.shape[0]
         outputs = []
 
-        _c4_1 = self.linear_c4(c4_1).permute(0, 2, 1).reshape(n, -1, c4_1.shape[2], c4_1.shape[3])
-        _c4_2 = self.linear_c4(c4_2).permute(0, 2, 1).reshape(n, -1, c4_2.shape[2], c4_2.shape[3])
+        _c4_1 = (
+            self.linear_c4(c4_1)
+            .permute(0, 2, 1)
+            .reshape(n, -1, c4_1.shape[2], c4_1.shape[3])
+        )
+        _c4_2 = (
+            self.linear_c4(c4_2)
+            .permute(0, 2, 1)
+            .reshape(n, -1, c4_2.shape[2], c4_2.shape[3])
+        )
         _c4 = self.diff_c4(torch.cat((_c4_1, _c4_2), dim=1))
         outputs.append(self.make_pred_c4(_c4))
-        _c4_up = resize(_c4, size=c1_2.size()[2:], mode='bilinear', align_corners=False)
+        _c4_up = resize(_c4, size=c1_2.size()[2:], mode="bilinear", align_corners=False)
 
-        _c3_1 = self.linear_c3(c3_1).permute(0, 2, 1).reshape(n, -1, c3_1.shape[2], c3_1.shape[3])
-        _c3_2 = self.linear_c3(c3_2).permute(0, 2, 1).reshape(n, -1, c3_2.shape[2], c3_2.shape[3])
-        _c3 = self.diff_c3(torch.cat((_c3_1, _c3_2), dim=1)) + F.interpolate(_c4, size=c3_1.shape[2:], mode="bilinear", align_corners=False)
+        _c3_1 = (
+            self.linear_c3(c3_1)
+            .permute(0, 2, 1)
+            .reshape(n, -1, c3_1.shape[2], c3_1.shape[3])
+        )
+        _c3_2 = (
+            self.linear_c3(c3_2)
+            .permute(0, 2, 1)
+            .reshape(n, -1, c3_2.shape[2], c3_2.shape[3])
+        )
+        _c3 = self.diff_c3(torch.cat((_c3_1, _c3_2), dim=1)) + F.interpolate(
+            _c4, size=c3_1.shape[2:], mode="bilinear", align_corners=False
+        )
         outputs.append(self.make_pred_c3(_c3))
-        _c3_up = resize(_c3, size=c1_2.size()[2:], mode='bilinear', align_corners=False)
+        _c3_up = resize(_c3, size=c1_2.size()[2:], mode="bilinear", align_corners=False)
 
-        _c2_1 = self.linear_c2(c2_1).permute(0, 2, 1).reshape(n, -1, c2_1.shape[2], c2_1.shape[3])
-        _c2_2 = self.linear_c2(c2_2).permute(0, 2, 1).reshape(n, -1, c2_2.shape[2], c2_2.shape[3])
-        _c2 = self.diff_c2(torch.cat((_c2_1, _c2_2), dim=1)) + F.interpolate(_c3, size=c2_1.shape[2:], mode="bilinear", align_corners=False)
+        _c2_1 = (
+            self.linear_c2(c2_1)
+            .permute(0, 2, 1)
+            .reshape(n, -1, c2_1.shape[2], c2_1.shape[3])
+        )
+        _c2_2 = (
+            self.linear_c2(c2_2)
+            .permute(0, 2, 1)
+            .reshape(n, -1, c2_2.shape[2], c2_2.shape[3])
+        )
+        _c2 = self.diff_c2(torch.cat((_c2_1, _c2_2), dim=1)) + F.interpolate(
+            _c3, size=c2_1.shape[2:], mode="bilinear", align_corners=False
+        )
         outputs.append(self.make_pred_c2(_c2))
-        _c2_up = resize(_c2, size=c1_2.size()[2:], mode='bilinear', align_corners=False)
+        _c2_up = resize(_c2, size=c1_2.size()[2:], mode="bilinear", align_corners=False)
 
-        _c1_1 = self.linear_c1(c1_1).permute(0, 2, 1).reshape(n, -1, c1_1.shape[2], c1_1.shape[3])
-        _c1_2 = self.linear_c1(c1_2).permute(0, 2, 1).reshape(n, -1, c1_2.shape[2], c1_2.shape[3])
-        _c1 = self.diff_c1(torch.cat((_c1_1, _c1_2), dim=1)) + F.interpolate(_c2, size=c1_1.shape[2:], mode="bilinear", align_corners=False)
+        _c1_1 = (
+            self.linear_c1(c1_1)
+            .permute(0, 2, 1)
+            .reshape(n, -1, c1_1.shape[2], c1_1.shape[3])
+        )
+        _c1_2 = (
+            self.linear_c1(c1_2)
+            .permute(0, 2, 1)
+            .reshape(n, -1, c1_2.shape[2], c1_2.shape[3])
+        )
+        _c1 = self.diff_c1(torch.cat((_c1_1, _c1_2), dim=1)) + F.interpolate(
+            _c2, size=c1_1.shape[2:], mode="bilinear", align_corners=False
+        )
         outputs.append(self.make_pred_c1(_c1))
 
         _c = self.linear_fuse(torch.cat((_c4_up, _c3_up, _c2_up, _c1), dim=1))
@@ -1851,7 +2697,8 @@ class DecoderTransformer_v4(nn.Module):
 
 
 class ChangeFormerV7(nn.Module):
-    """ChangeFormer V7 — same encoder as V6, decoder without checkerboard artifacts.
+    """
+    ChangeFormer V7 — same encoder as V6, decoder without checkerboard artifacts.
 
     Uses DecoderTransformer_v4 (SmoothUpsampleConv) instead of DecoderTransformer_v3 (ConvTranspose2d).
     """
@@ -1866,17 +2713,32 @@ class ChangeFormerV7(nn.Module):
         self.drop_path_rate = 0.1
 
         self.Tenc_x2 = EncoderTransformer_v3(
-            img_size=256, patch_size=3, in_chans=input_nc, num_classes=output_nc,
-            embed_dims=self.embed_dims, num_heads=[1, 2, 4, 8], mlp_ratios=[4, 4, 4, 4],
-            qkv_bias=True, qk_scale=None, drop_rate=self.drop_rate,
-            attn_drop_rate=self.attn_drop, drop_path_rate=self.drop_path_rate,
-            norm_layer=partial(nn.LayerNorm, eps=1e-6), depths=self.depths, sr_ratios=[8, 4, 2, 1],
+            img_size=256,
+            patch_size=3,
+            in_chans=input_nc,
+            num_classes=output_nc,
+            embed_dims=self.embed_dims,
+            num_heads=[1, 2, 4, 8],
+            mlp_ratios=[4, 4, 4, 4],
+            qkv_bias=True,
+            qk_scale=None,
+            drop_rate=self.drop_rate,
+            attn_drop_rate=self.attn_drop,
+            drop_path_rate=self.drop_path_rate,
+            norm_layer=partial(nn.LayerNorm, eps=1e-6),
+            depths=self.depths,
+            sr_ratios=[8, 4, 2, 1],
         )
 
         self.TDec_x2 = DecoderTransformer_v4(
-            input_transform='multiple_select', in_index=[0, 1, 2, 3], align_corners=False,
-            in_channels=self.embed_dims, embedding_dim=self.embedding_dim, output_nc=output_nc,
-            decoder_softmax=decoder_softmax, feature_strides=[4, 8, 16, 32],
+            input_transform="multiple_select",
+            in_index=[0, 1, 2, 3],
+            align_corners=False,
+            in_channels=self.embed_dims,
+            embedding_dim=self.embedding_dim,
+            output_nc=output_nc,
+            decoder_softmax=decoder_softmax,
+            feature_strides=[4, 8, 16, 32],
         )
 
     def forward(self, x1, x2):

@@ -1,25 +1,30 @@
 """RcmChangeDetectionDataModule."""
+
 import csv
 import logging
 from collections import defaultdict
+from collections.abc import Iterable
 from pathlib import Path
-from typing import Any, Optional, List, Iterable, Type
+from typing import Any
 
 import numpy as np
 import rasterio as rio
 import torch
-import torch.utils.data as data
 from lightning.pytorch import LightningDataModule
+from torch.utils import data
 from torch.utils.data import DataLoader, Subset, WeightedRandomSampler
 
-from geo_deep_learning.datasets.rcm_change_detection_dataset import RCMChangeDetectionDataset
+from geo_deep_learning.datasets.rcm_change_detection_dataset import (
+    RCMChangeDetectionDataset,
+    bands_stats,
+)
 
-
-from geo_deep_learning.datasets.rcm_change_detection_dataset import bands_stats
 logger = logging.getLogger(__name__)
 ch = logging.StreamHandler()
 ch.setLevel(logging.DEBUG)
-formatter = logging.Formatter('[%(asctime)s - %(name)s - [%(levelname)s] ] - %(message)s')
+formatter = logging.Formatter(
+    "[%(asctime)s - %(name)s - [%(levelname)s] ] - %(message)s"
+)
 ch.setFormatter(formatter)
 logger.addHandler(ch)
 logger.setLevel(logging.DEBUG)
@@ -29,30 +34,31 @@ class RcmChangeDetectionDataModule(LightningDataModule):
     """RCM Change Detection DataModule."""
 
     def __init__(  # noqa: PLR0913
-            self,
-            csv_root_folder: str,
-            csv_file_name: str,
-            patches_root_folder: str,
-            batch_size: int = 16,
-            num_workers: int = 8,
-            patch_size: tuple[int, int] = (256, 256),
-            bands: Optional[List[int]] = None,
-            band_names: Optional[List[str]] = None,
-            satellite_pass: Optional[str] = None,
-            beams: Optional[List[str]] = None,
-            dataset_years: Optional[list[int]] = None,
-            split_ratios=(0.70, 0.15, 0.15),
-            split_on_columns: Optional[str | list] = None,
-            dataset_class: Type[RCMChangeDetectionDataset] = RCMChangeDetectionDataset,
-            separate_metadata: bool = True,
-            tile_size: tuple[int, int] | None = None,
-            tile_stride: tuple[int, int] | None = None,
-            predict_overlap_buffer: int = 0,
-            train_overlap_buffer: int = 0,
-            burned_oversample_factor: float = 1.0,
-            burned_tile_min_ratio: float = 0.0,
+        self,
+        csv_root_folder: str,
+        csv_file_name: str,
+        patches_root_folder: str,
+        batch_size: int = 16,
+        num_workers: int = 8,
+        patch_size: tuple[int, int] = (256, 256),
+        bands: list[int] | None = None,
+        band_names: list[str] | None = None,
+        satellite_pass: str | None = None,
+        beams: list[str] | None = None,
+        dataset_years: list[int] | None = None,
+        split_ratios=(0.70, 0.15, 0.15),
+        split_on_columns: str | list | None = None,
+        dataset_class: type[RCMChangeDetectionDataset] = RCMChangeDetectionDataset,
+        separate_metadata: bool = True,
+        tile_size: tuple[int, int] | None = None,
+        tile_stride: tuple[int, int] | None = None,
+        predict_overlap_buffer: int = 0,
+        train_overlap_buffer: int = 0,
+        burned_oversample_factor: float = 1.0,
+        burned_tile_min_ratio: float = 0.0,
     ) -> None:
-        """Initialize RcmChangeDetectionDataModule.
+        """
+        Initialize RcmChangeDetectionDataModule.
 
         Args:
             dataset_class: Dataset class used for **all** stages (train / val /
@@ -92,6 +98,7 @@ class RcmChangeDetectionDataModule(LightningDataModule):
                 valid central-cell zone) for a tile to be flagged "burned" and
                 receive the higher sampling weight.  ``0.0`` (default) means any
                 single burned pixel qualifies.
+
         """
         super().__init__()
 
@@ -101,8 +108,11 @@ class RcmChangeDetectionDataModule(LightningDataModule):
         self.batch_size = batch_size
         self.num_workers = num_workers
         self.patch_size = patch_size
-        self.csv_root_folder: str = csv_root_folder[0] if isinstance(csv_root_folder,
-                                                                     (list, tuple)) else csv_root_folder
+        self.csv_root_folder: str = (
+            csv_root_folder[0]
+            if isinstance(csv_root_folder, (list, tuple))
+            else csv_root_folder
+        )
         self.csv_file_name = csv_file_name
         self.patches_root_folder = patches_root_folder
         self.norm_stats = bands_stats
@@ -132,7 +142,8 @@ class RcmChangeDetectionDataModule(LightningDataModule):
 
     @property
     def num_input_channels(self) -> int | None:
-        """Channels per image tensor, derived from ``band_names`` / ``bands``.
+        """
+        Channels per image tensor, derived from ``band_names`` / ``bands``.
 
         Used by the change-detection LightningModules to infer ``in_channels``
         automatically (``len(band_names) + 1`` in FiLM / ``separate_metadata``
@@ -149,7 +160,7 @@ class RcmChangeDetectionDataModule(LightningDataModule):
 
     def setup(self, stage: str | None = None) -> None:
         """Create dataset."""
-        is_predict = (stage == "predict")
+        is_predict = stage == "predict"
 
         ds_kwargs = dict(
             split_or_csv_file_name=self.csv_file_name,
@@ -185,7 +196,7 @@ class RcmChangeDetectionDataModule(LightningDataModule):
         """
         Split the dataset by unique values in `column_name`, ensuring that all samples
         sharing the same value are placed in the same subset.
-        Uses a round-robin assignment strategy while approximately respecting ratio targets.
+        Uses round-robin assignment while approximately respecting ratio targets.
         """
         assert abs(sum(split_ratios) - 1.0) < 1e-6, "Ratios must sum to 1."
         is_multi = isinstance(column_name, (list, tuple))
@@ -195,7 +206,11 @@ class RcmChangeDetectionDataModule(LightningDataModule):
         value_counts = defaultdict(int)
         value_indices = defaultdict(list)
         for i, sample in enumerate(self.dataset.files):
-            key = tuple(sample[col] for col in column_name) if is_multi else sample[column_name]
+            key = (
+                tuple(sample[col] for col in column_name)
+                if is_multi
+                else sample[column_name]
+            )
             value_counts[key] += 1
             value_indices[key].append(i)
 
@@ -208,9 +223,7 @@ class RcmChangeDetectionDataModule(LightningDataModule):
         total = len(self.dataset.files)
         ratios = dict(zip(["train", "test", "val"], split_ratios))
         splits = {
-            name: {"target": ratios[name] * total,
-                   "count": 0,
-                   "indices": []}
+            name: {"target": ratios[name] * total, "count": 0, "indices": []}
             for name in ratios
         }
         cycle = list(ratios.keys())
@@ -255,15 +268,18 @@ class RcmChangeDetectionDataModule(LightningDataModule):
 
     def _set_train_test_val_datasets(self):
         if self._split_on_columns is not None:
-            self.train_dataset, self.val_dataset, self.test_dataset = self._split_by_column(
-                column_name=self._split_on_columns,
-                split_ratios=self.split_ratios,
-                seed=42
+            self.train_dataset, self.val_dataset, self.test_dataset = (
+                self._split_by_column(
+                    column_name=self._split_on_columns,
+                    split_ratios=self.split_ratios,
+                    seed=42,
+                )
             )
         else:
             self.train_dataset, self.val_dataset, self.test_dataset = data.random_split(
-                self.dataset, self.split_ratios,
-                generator=torch.Generator().manual_seed(42)
+                self.dataset,
+                self.split_ratios,
+                generator=torch.Generator().manual_seed(42),
             )
         self._log_split_contents()
 
@@ -272,7 +288,8 @@ class RcmChangeDetectionDataModule(LightningDataModule):
     # ------------------------------------------------------------------
 
     def _get_train_sample_weights(self) -> list[float] | None:
-        """Return (and cache) per-sample sampling weights for the train split.
+        """
+        Return (and cache) per-sample sampling weights for the train split.
 
         Weights are aligned with the ordering of ``self.train_dataset`` (a
         :class:`~torch.utils.data.Subset`), because :class:`WeightedRandomSampler`
@@ -302,7 +319,9 @@ class RcmChangeDetectionDataModule(LightningDataModule):
         logger.info(
             "Burned-tile oversampling: %d/%d train tiles flagged burned "
             "(factor=%.2f, min_ratio=%.3f)",
-            n_burned, len(weights), self.burned_oversample_factor,
+            n_burned,
+            len(weights),
+            self.burned_oversample_factor,
             self.burned_tile_min_ratio,
         )
         if n_burned == 0:
@@ -317,11 +336,12 @@ class RcmChangeDetectionDataModule(LightningDataModule):
         return weights
 
     def _tile_burned_ratio(
-            self,
-            entry: dict[str, Any],
-            mask_cache: dict[str, np.ndarray | None],
+        self,
+        entry: dict[str, Any],
+        mask_cache: dict[str, np.ndarray | None],
     ) -> float:
-        """Fraction of burned pixels (value == 1) in a tile's valid central-cell zone.
+        """
+        Fraction of burned pixels (value == 1) in a tile's valid central-cell zone.
 
         The on-disk mask covers the *cell* (no buffer).  When a spatial-context
         buffer is active, tile coordinates live in the expanded
@@ -367,10 +387,9 @@ class RcmChangeDetectionDataModule(LightningDataModule):
             return 0.0
         return float(np.count_nonzero(sub == 1)) / float(total)
 
-
-
     def _log_split_contents(self) -> None:
-        """Log and save to CSV the unique fire IDs and group IDs in each split.
+        """
+        Log and save to CSV the unique fire IDs and group IDs in each split.
 
         Produces one CSV per split (train/val/test) with columns:
             split, db_nbac_fire_id, group_id_pre, group_id_post, cell_id, beam, sat_pass
@@ -409,32 +428,47 @@ class RcmChangeDetectionDataModule(LightningDataModule):
 
                 fire_ids.add(str(fire_id))
                 group_ids.add((str(gid_pre), str(gid_post)))
-                rows.append({
-                    "split": split_name,
-                    "db_nbac_fire_id": fire_id,
-                    "group_id_pre": gid_pre,
-                    "group_id_post": gid_post,
-                    "cell_id": cell_id,
-                    "beam": beam.name if hasattr(beam, "name") else beam,
-                    "sat_pass": sat_pass.name if hasattr(sat_pass, "name") else sat_pass,
-                })
+                rows.append(
+                    {
+                        "split": split_name,
+                        "db_nbac_fire_id": fire_id,
+                        "group_id_pre": gid_pre,
+                        "group_id_post": gid_post,
+                        "cell_id": cell_id,
+                        "beam": beam.name if hasattr(beam, "name") else beam,
+                        "sat_pass": sat_pass.name
+                        if hasattr(sat_pass, "name")
+                        else sat_pass,
+                    }
+                )
 
             # Log summary
             logger.info(
                 "Split %-5s: %d samples, %d unique fires, %d unique group pairs",
-                split_name, len(indices), len(fire_ids), len(group_ids),
+                split_name,
+                len(indices),
+                len(fire_ids),
+                len(group_ids),
             )
             logger.info(
                 "  Fire IDs (%s): %s",
-                split_name, sorted(fire_ids),
+                split_name,
+                sorted(fire_ids),
             )
 
             # Save CSV (best-effort diagnostic only — must never crash training,
             # e.g. if csv_root_folder is a shared/read-restricted mount owned
             # by a different uid than the container's).
             csv_path = Path(self.csv_root_folder) / f"split_contents_{split_name}.csv"
-            fieldnames = ["split", "db_nbac_fire_id", "group_id_pre", "group_id_post",
-                          "cell_id", "beam", "sat_pass"]
+            fieldnames = [
+                "split",
+                "db_nbac_fire_id",
+                "group_id_pre",
+                "group_id_post",
+                "cell_id",
+                "beam",
+                "sat_pass",
+            ]
             try:
                 with open(csv_path, "w", newline="", encoding="utf-8") as f:
                     writer = csv.DictWriter(f, fieldnames=fieldnames)
@@ -442,15 +476,16 @@ class RcmChangeDetectionDataModule(LightningDataModule):
                     writer.writerows(rows)
             except OSError as exc:
                 logger.warning(
-                    "  Could not save split details to %s (%s) — continuing without it.",
-                    csv_path, exc,
+                    "  Could not save split details to %s (%s) — "
+                    "continuing without it.",
+                    csv_path,
+                    exc,
                 )
             else:
                 logger.info("  Saved split details to %s", csv_path.resolve())
 
     def train_dataloader(self) -> DataLoader[Any]:
         """Dataloader for training."""
-
         sampler = None
         shuffle = True
         # Data-level class rebalancing: oversample burned tiles on the TRAIN

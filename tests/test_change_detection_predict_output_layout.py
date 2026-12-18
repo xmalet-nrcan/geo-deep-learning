@@ -90,7 +90,10 @@ def _merged_name(gid_post: int = 3, date_post: str = "20250710") -> str:
 
 
 def _per_tile_batch(
-    cells: list[tuple[str, int]], *, gid_post: int = 3, date_post: str = "2025-07-10",
+    cells: list[tuple[str, int]],
+    *,
+    gid_post: int = 3,
+    date_post: str = "2025-07-10",
 ) -> dict:
     """
     Batch for the per-tile (non-blended) path.
@@ -203,10 +206,16 @@ def test_invalid_layout_raises(tmp_path: Path) -> None:
     ],
 )
 def test_merged_all_default(
-    tmp_path: Path, layout: str, explicit: bool | None, expected: bool,
+    tmp_path: Path,
+    layout: str,
+    explicit: bool | None,
+    expected: bool,
 ) -> None:
     module = _make_module(
-        tmp_path, [], predict_output_layout=layout, predict_write_merged_all=explicit,
+        tmp_path,
+        [],
+        predict_output_layout=layout,
+        predict_write_merged_all=explicit,
     )
     assert module.predict_write_merged_all is expected
 
@@ -221,10 +230,16 @@ def test_merged_all_default(
     ],
 )
 def test_weights_strict_default(
-    tmp_path: Path, layout: str, explicit: bool | None, expected: bool,
+    tmp_path: Path,
+    layout: str,
+    explicit: bool | None,
+    expected: bool,
 ) -> None:
     module = _make_module(
-        tmp_path, [], predict_output_layout=layout, weights_strict=explicit,
+        tmp_path,
+        [],
+        predict_output_layout=layout,
+        weights_strict=explicit,
     )
     assert module.weights_strict is expected
 
@@ -236,14 +251,21 @@ def test_weights_strict_incompatible_with_load_parts(tmp_path: Path) -> None:
     _make_module(tmp_path, [], load_parts=["encoder"])
 
 
-@pytest.mark.parametrize(("layout", "expected"), [("production", False), ("benchmark", True)])
+@pytest.mark.parametrize(
+    ("layout", "expected"), [("production", False), ("benchmark", True)]
+)
 def test_configure_model_forwards_strict(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, layout: str, expected: bool,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    layout: str,
+    expected: bool,
 ) -> None:
     import geo_deep_learning.tasks_with_models.change_detection_changeformer as cdc  # noqa: PLC0415
 
     calls: list[dict] = []
-    monkeypatch.setattr(cdc, "ChangeDetectionModel", lambda **_kw: torch.nn.Linear(2, 2))
+    monkeypatch.setattr(
+        cdc, "ChangeDetectionModel", lambda **_kw: torch.nn.Linear(2, 2)
+    )
     monkeypatch.setattr(
         cdc,
         "load_weights_from_checkpoint",
@@ -263,7 +285,9 @@ def test_configure_model_forwards_strict(
 
 
 def test_load_weights_strict_raises_on_mismatch(tmp_path: Path) -> None:
-    from geo_deep_learning.utils.models import load_weights_from_checkpoint  # noqa: PLC0415
+    from geo_deep_learning.utils.models import (
+        load_weights_from_checkpoint,
+    )
 
     src = torch.nn.Linear(2, 2)
     state = {f"model.{k}": v for k, v in src.state_dict().items()}
@@ -373,7 +397,8 @@ def test_benchmark_layout_per_tile(tmp_path: Path) -> None:
     # raster content preserved
     with rio.open(out / str(EVENT_ID) / _output_name("C2")) as src:
         np.testing.assert_array_equal(
-            src.read(1), batch["predictions"][1].numpy().astype(np.uint16),
+            src.read(1),
+            batch["predictions"][1].numpy().astype(np.uint16),
         )
     # merged pair raster spans both cells
     with rio.open(out / str(EVENT_ID) / _merged_name()) as src:
@@ -453,7 +478,9 @@ def test_benchmark_layout_overlap_blended(tmp_path: Path) -> None:
 def test_production_layout_unchanged(tmp_path: Path) -> None:
     out = tmp_path / "prod"
     module = _make_module(
-        tmp_path, [_per_tile_batch([("C1", 0), ("C2", 1)])], predict_output_dir=str(out),
+        tmp_path,
+        [_per_tile_batch([("C1", 0), ("C2", 1)])],
+        predict_output_dir=str(out),
     )
     module.on_predict_end()
 
@@ -491,7 +518,10 @@ def test_production_layout_unchanged(tmp_path: Path) -> None:
 def test_no_predictions_writes_nothing(tmp_path: Path) -> None:
     out = tmp_path / "bench"
     module = _make_module(
-        tmp_path, [], predict_output_dir=str(out), predict_output_layout="benchmark",
+        tmp_path,
+        [],
+        predict_output_dir=str(out),
+        predict_output_layout="benchmark",
     )
     module.on_predict_end()
     assert not out.exists()
@@ -520,7 +550,8 @@ def _write_tif(path: Path, x0: float) -> Path:
 
 @pytest.mark.parametrize("write_merged_all", [True, False])
 def test_merge_predictions_write_merged_all(
-    tmp_path: Path, write_merged_all: bool,
+    tmp_path: Path,
+    write_merged_all: bool,
 ) -> None:
     a = _write_tif(tmp_path / "a.tif", 0.0)
     b = _write_tif(tmp_path / "b.tif", TILE * PIXEL)
@@ -537,7 +568,9 @@ def test_merge_predictions_write_merged_all(
         "ASC",
     )
     merge_predictions(
-        {key: [a, b]}, {str(tmp_path): [a, b]}, write_merged_all=write_merged_all,
+        {key: [a, b]},
+        {str(tmp_path): [a, b]},
+        write_merged_all=write_merged_all,
     )
 
     assert (tmp_path / _merged_name()).exists()

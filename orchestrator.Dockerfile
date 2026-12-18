@@ -1,31 +1,47 @@
-# orchestrator.Dockerfile
+FROM nvidia/cuda:12.8.1-devel-ubuntu24.04 AS builder
 
-FROM pytorch/pytorch:2.9.0-cuda12.8-cudnn9-runtime
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libgdal-dev \
+    libspatialindex-dev \
+    libexpat1-dev \
+    build-essential \
+    && rm -rf /var/lib/apt/lists/*
+
+ENV UV_COMPILE_BYTECODE=1 \
+    UV_LINK_MODE=copy \
+    UV_NO_DEV=1 \
+    UV_PYTHON_INSTALL_DIR=/opt/python \
+    UV_PYTHON_PREFERENCE=only-managed
+
+RUN uv python install 3.12
 
 WORKDIR /app
 
-COPY NRCAN-RootCA.crt /usr/local/share/ca-certificates/NRCAN-RootCA.crt
-RUN update-ca-certificates --fresh
+COPY pyproject.toml uv.lock.cu128 ./
+RUN cp uv.lock.cu128 uv.lock
+RUN uv sync --frozen --extra cu128 --no-install-project
 
-# Dépendances geo-deep-learning (Phase 1)
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+COPY . /app
+RUN uv sync --frozen --extra cu128 \
+    && uv pip install --python /app/.venv/bin/python -r requirements-orchestrator.txt
 
-# Dépendances firescan_modules (Phase 2)
-COPY requirements-orchestrator.txt .
-RUN pip install --no-cache-dir -r requirements-orchestrator.txt
+FROM nvidia/cuda:12.8.1-runtime-ubuntu24.04
 
-ENV UID=9005 \
-    USERNAME=geo_deep_learning \
-    PYTHONPATH=/app
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libgdal34t64 \
+    libspatialindex-c6 \
+    libexpat1 \
+    libgomp1 \
+    && rm -rf /var/lib/apt/lists/*
 
-RUN useradd --uid ${UID} --create-home ${USERNAME} && \
-    chown -R ${USERNAME}:${USERNAME} /app /home/${USERNAME}
+RUN useradd --system --uid 999 --create-home gdl_user
 
-COPY geo_deep_learning /app/geo_deep_learning
-COPY configs /app/configs
+COPY --from=builder --chown=gdl_user:gdl_user /opt/python /opt/python
+COPY --from=builder --chown=gdl_user:gdl_user /app /app
 
-ENV REQUESTS_CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt
-ENV SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt
+ENV PATH="/app/.venv/bin:/opt/python/bin:$PATH"
 
-USER ${USERNAME}
+USER gdl_user
+WORKDIR /app

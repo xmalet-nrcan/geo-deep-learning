@@ -9,7 +9,8 @@ from rasterio.transform import from_origin
 
 from geo_deep_learning.utils.rasters import (
     align_to_reference,
-    compute_dataset_stats_from_list, compute_dataset_all_stats_from_list,
+    compute_dataset_all_stats_from_list,
+    compute_dataset_stats_from_list,
 )
 
 
@@ -155,8 +156,9 @@ def test_compute_dataset_all_stats_from_list(tmp_path: Path) -> None:
     write_raster(path1, data1)
     write_raster(path2, data2)
 
-    means, stds, min_vals, max_vals = compute_dataset_all_stats_from_list([path1, path2],as_type=data1.dtype)
-
+    means, stds, min_vals, max_vals = compute_dataset_all_stats_from_list(
+        [path1, path2], as_type=data1.dtype
+    )
 
     expected_min = 5
     expected_max = 15

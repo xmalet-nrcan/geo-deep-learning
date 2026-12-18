@@ -1,4 +1,5 @@
-"""Reassembly of overlapping prediction tiles into source-level rasters.
+"""
+Reassembly of overlapping prediction tiles into source-level rasters.
 
 Extracted from ``tasks_with_models/change_detection_changeformer.py``.  When
 tiling is used with overlap (``tile_size > tile_stride``), each source image
@@ -17,16 +18,30 @@ import numpy as np
 import torch
 from rasterio.transform import Affine
 
-from geo_deep_learning.utils.geotiff_merge import extract_scalar, parse_crs, transform_coeffs
+from geo_deep_learning.utils.geotiff_merge import (
+    extract_scalar,
+    parse_crs,
+    transform_coeffs,
+)
 
 logger = logging.getLogger(__name__)
 
 # Metadata keys copied verbatim from the first tile of a group onto the
 # assembled source-level result (order documents intent, not significance).
 _SOURCE_METADATA_KEYS = (
-    "cell_id", "pair_id", "event_id", "db_nbac_fire_id",
-    "event_start_date", "event_end_date", "beam", "sat_pass", "output_name",
-    "group_date_pre", "group_date_post", "group_id_pre", "group_id_post",
+    "cell_id",
+    "pair_id",
+    "event_id",
+    "db_nbac_fire_id",
+    "event_start_date",
+    "event_end_date",
+    "beam",
+    "sat_pass",
+    "output_name",
+    "group_date_pre",
+    "group_date_post",
+    "group_id_pre",
+    "group_id_post",
 )
 
 
@@ -36,7 +51,8 @@ def create_blend_window(
     overlap_h: int,
     overlap_w: int,
 ) -> np.ndarray:
-    """Create a 2D blending window with cosine ramps in overlap regions.
+    """
+    Create a 2D blending window with cosine ramps in overlap regions.
 
     Pixels in the non-overlapping center get weight 1.0.  Pixels in the
     overlap zone smoothly ramp from 0→1 using a raised-cosine profile,
@@ -50,6 +66,7 @@ def create_blend_window(
 
     Returns:
         2D ``float32`` array of shape ``[height, width]`` with values in ``(0, 1]``.
+
     """
 
     def _ramp(size: int, overlap: int) -> np.ndarray:
@@ -72,7 +89,8 @@ def build_source_profile(
     source_h: int,
     source_w: int,
 ) -> dict[str, Any]:
-    """Reconstruct the full source image's GeoTIFF profile from a tile's profile.
+    """
+    Reconstruct the full source image's GeoTIFF profile from a tile's profile.
 
     Inverts the tile-level transform translation so the saved GeoTIFF
     covers the original spatial extent.
@@ -109,13 +127,24 @@ def _collect_tile_info(batch_result: dict[str, Any], index: int) -> dict[str, An
 
     for dim_key in ("original_height", "original_width"):
         v = batch_result[dim_key]
-        tile_info[dim_key] = v[index].item() if isinstance(v, torch.Tensor) else int(v[index])
+        tile_info[dim_key] = (
+            v[index].item() if isinstance(v, torch.Tensor) else int(v[index])
+        )
 
-    for key in ("tile_row_start", "tile_col_start", "source_height", "source_width",
-                "buffer_size", "cell_orig_height", "cell_orig_width"):
+    for key in (
+        "tile_row_start",
+        "tile_col_start",
+        "source_height",
+        "source_width",
+        "buffer_size",
+        "cell_orig_height",
+        "cell_orig_width",
+    ):
         if key in batch_result:
             v = batch_result[key]
-            tile_info[key] = v[index].item() if isinstance(v, torch.Tensor) else int(v[index])
+            tile_info[key] = (
+                v[index].item() if isinstance(v, torch.Tensor) else int(v[index])
+            )
 
     for key in _SOURCE_METADATA_KEYS:
         if key in batch_result:
@@ -172,24 +201,28 @@ def _blend_tile_group(
 
         win_key = (th, tw)
         if win_key not in blend_window_cache:
-            blend_window_cache[win_key] = create_blend_window(th, tw, overlap_h, overlap_w)
+            blend_window_cache[win_key] = create_blend_window(
+                th, tw, overlap_h, overlap_w
+            )
         win = blend_window_cache[win_key]
 
         probs = tile["probabilities"].numpy()[:, :th, :tw]
-        prob_accum[:, r:r + th, c:c + tw] += probs * win[np.newaxis, :, :]
-        weight_accum[r:r + th, c:c + tw] += win
+        prob_accum[:, r : r + th, c : c + tw] += probs * win[np.newaxis, :, :]
+        weight_accum[r : r + th, c : c + tw] += win
 
         # Combine common masks (OR logic: valid in any tile = valid)
         if "mask_common" in tile:
             cm = tile["mask_common"].numpy()
             if cm.ndim == 3:  # noqa: PLR2004
                 cm = cm.squeeze(0)
-            mask_accum[r:r + th, c:c + tw] = np.maximum(mask_accum[r:r + th, c:c + tw], cm[:th, :tw])
+            mask_accum[r : r + th, c : c + tw] = np.maximum(
+                mask_accum[r : r + th, c : c + tw], cm[:th, :tw]
+            )
         if "water_mask" in tile:
             wm = tile["water_mask"].numpy()
             if wm.ndim == 3:  # noqa: PLR2004
                 wm = wm.squeeze(0)
-            water_accum[r:r + th, c:c + tw] |= wm[:th, :tw] > 0
+            water_accum[r : r + th, c : c + tw] |= wm[:th, :tw] > 0
 
     weight_accum = np.maximum(weight_accum, 1e-8)
     blended_probs = (prob_accum / weight_accum[np.newaxis, :, :]).astype(np.float32)
@@ -211,8 +244,8 @@ def _blend_tile_group(
     cell_h = first_tile.get("cell_orig_height")
     cell_w = first_tile.get("cell_orig_width")
     if buf and cell_h and cell_w:
-        pred = pred[buf:buf + cell_h, buf:buf + cell_w]
-        blended_probs = blended_probs[:, buf:buf + cell_h, buf:buf + cell_w]
+        pred = pred[buf : buf + cell_h, buf : buf + cell_w]
+        blended_probs = blended_probs[:, buf : buf + cell_h, buf : buf + cell_w]
         profile["transform"] = profile["transform"] * Affine.translation(buf, buf)
         profile["height"] = cell_h
         profile["width"] = cell_w
@@ -230,7 +263,9 @@ def _blend_tile_group(
         "profile": profile,
         "cell_id": first_tile.get("cell_id", "unknown"),
         "pair_id": first_tile.get("pair_id"),
-        "event_id": first_tile.get("event_id", first_tile.get("db_nbac_fire_id", "unknown_event")),
+        "event_id": first_tile.get(
+            "event_id", first_tile.get("db_nbac_fire_id", "unknown_event")
+        ),
         "event_start_date": first_tile.get("event_start_date"),
         "event_end_date": first_tile.get("event_end_date"),
         "beam": first_tile.get("beam"),
@@ -251,7 +286,8 @@ def reassemble_overlapping_tiles(
     no_data_value: int,
     positive_class_index: int = -1,
 ) -> tuple[dict[str, dict[str, Any]], bool]:
-    """Reassemble overlapping tiles into source-level predictions with cosine blending.
+    """
+    Reassemble overlapping tiles into source-level predictions with cosine blending.
 
     Detects whether tiling with overlap was used.  If so, groups tiles by
     source image (using ``pre_post_name`` minus the tile suffix) and blends
@@ -273,6 +309,7 @@ def reassemble_overlapping_tiles(
         - Dict mapping *source_key* → assembled prediction info (numpy arrays,
           GeoTIFF profile, metadata scalars), keyed by ``pre_post_name``.
         - ``True`` if overlap blending was applied, ``False`` otherwise.
+
     """
     has_tiles = any("tile_row_start" in batch for batch in predictions)
     if not has_tiles or tile_size is None or tile_stride is None:
@@ -287,8 +324,12 @@ def reassemble_overlapping_tiles(
         return {}, False  # No overlap → skip blending
 
     logger.info(
-        "Overlap detected: tile=%s, stride=%s, overlap=(%d, %d). Reassembling tiles with cosine blending…",
-        tile_size, tile_stride, overlap_h, overlap_w,
+        "Overlap detected: tile=%s, stride=%s, overlap=(%d, %d). "
+        "Reassembling tiles with cosine blending…",
+        tile_size,
+        tile_stride,
+        overlap_h,
+        overlap_w,
     )
 
     # --- Group tiles by source image ---
@@ -310,8 +351,12 @@ def reassemble_overlapping_tiles(
             continue
 
         assembled_source = _blend_tile_group(
-            tiles, overlap_h, overlap_w, blend_window_cache,
-            no_data_value=no_data_value, positive_class_index=positive_class_index,
+            tiles,
+            overlap_h,
+            overlap_w,
+            blend_window_cache,
+            no_data_value=no_data_value,
+            positive_class_index=positive_class_index,
         )
         assembled_source["pre_post_name"] = source_key
         assembled[source_key] = assembled_source

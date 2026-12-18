@@ -1,4 +1,5 @@
-"""Difference Feature Attention (DFA) — Multi-scale attention on change features.
+"""
+Difference Feature Attention (DFA) — Multi-scale attention on change features.
 
 In ChangeFormer, the decoder computes feature differences at 4 scales (c1→c4).
 These differences can contain noise (speckle-induced false changes) or
@@ -31,13 +32,13 @@ Usage in ChangeDetectionModel:
 from __future__ import annotations
 
 import torch
-import torch.nn as nn
 import torch.nn.functional as F
-from torch import Tensor
+from torch import Tensor, nn
 
 
 class DifferenceFeatureAttention(nn.Module):
-    """Attention module for multi-scale decoder difference features.
+    """
+    Attention module for multi-scale decoder difference features.
 
     Takes the list of decoder predictions (one per scale + final) and applies
     a learned gating mechanism to suppress unreliable predictions at each scale.
@@ -51,6 +52,7 @@ class DifferenceFeatureAttention(nn.Module):
         num_classes: Number of output classes (must match decoder output channels).
         num_scales: Number of intermediate decoder heads (typically 4 for ChangeFormer).
         gate_hidden: Hidden dimension for the per-scale gating MLP.
+
     """
 
     def __init__(
@@ -65,24 +67,27 @@ class DifferenceFeatureAttention(nn.Module):
 
         # Per-scale gates: learn a scalar weight for each intermediate prediction
         # based on the prediction's own statistics (adaptive gating)
-        self.scale_gates = nn.ModuleList([
-            nn.Sequential(
-                nn.AdaptiveAvgPool2d(1),   # [B, C, 1, 1]
-                nn.Flatten(),               # [B, C]
-                nn.Linear(num_classes, gate_hidden),
-                nn.ReLU(inplace=True),
-                nn.Linear(gate_hidden, 1),
-                nn.Sigmoid(),
-            )
-            for _ in range(num_scales)
-        ])
+        self.scale_gates = nn.ModuleList(
+            [
+                nn.Sequential(
+                    nn.AdaptiveAvgPool2d(1),  # [B, C, 1, 1]
+                    nn.Flatten(),  # [B, C]
+                    nn.Linear(num_classes, gate_hidden),
+                    nn.ReLU(inplace=True),
+                    nn.Linear(gate_hidden, 1),
+                    nn.Sigmoid(),
+                )
+                for _ in range(num_scales)
+            ]
+        )
 
         # Initialize gates to output ~1.0 (identity at start)
         for gate in self.scale_gates:
             nn.init.constant_(gate[-2].bias, 2.0)  # sigmoid(2) ≈ 0.88
 
     def forward(self, outputs: list[Tensor]) -> list[Tensor]:
-        """Apply learned attention gates to intermediate decoder outputs.
+        """
+        Apply learned attention gates to intermediate decoder outputs.
 
         Args:
             outputs: List of [B, C, H_i, W_i] tensors from the decoder.
@@ -90,6 +95,7 @@ class DifferenceFeatureAttention(nn.Module):
 
         Returns:
             Gated outputs list (same shapes). The final head is NOT gated.
+
         """
         if len(outputs) <= 1:
             return outputs
@@ -114,7 +120,8 @@ class DifferenceFeatureAttention(nn.Module):
 
 
 class MultiScaleConsistencyLoss(nn.Module):
-    """Auxiliary loss that encourages multi-scale prediction consistency.
+    """
+    Auxiliary loss that encourages multi-scale prediction consistency.
 
     Penalizes disagreement between intermediate decoder heads and the final
     prediction, encouraging all scales to converge toward the same answer.
@@ -132,13 +139,15 @@ class MultiScaleConsistencyLoss(nn.Module):
         self.temperature = temperature
 
     def forward(self, outputs: list[Tensor]) -> Tensor:
-        """Compute KL divergence between intermediate and final predictions.
+        """
+        Compute KL divergence between intermediate and final predictions.
 
         Args:
             outputs: List of decoder outputs [p_c4, p_c3, p_c2, p_c1, final].
 
         Returns:
             Scalar consistency loss.
+
         """
         if len(outputs) <= 1:
             return torch.tensor(0.0, device=outputs[0].device)
@@ -154,14 +163,16 @@ class MultiScaleConsistencyLoss(nn.Module):
         for pred in outputs[:-1]:
             # Resize intermediate prediction to final resolution
             if pred.shape[2:] != target_size:
-                pred = F.interpolate(pred, size=target_size, mode='bilinear', align_corners=False)
+                pred = F.interpolate(
+                    pred, size=target_size, mode="bilinear", align_corners=False
+                )
 
             student_log_probs = F.log_softmax(pred / self.temperature, dim=1)
-            kl = F.kl_div(student_log_probs, teacher_probs, reduction='batchmean')
+            kl = F.kl_div(student_log_probs, teacher_probs, reduction="batchmean")
             total_loss = total_loss + kl
             count += 1
 
         if count > 0:
-            total_loss = total_loss / count * (self.temperature ** 2)
+            total_loss = total_loss / count * (self.temperature**2)
 
         return total_loss

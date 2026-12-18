@@ -1,4 +1,5 @@
 """Visualization tools."""
+
 from pathlib import Path
 
 import numpy as np
@@ -61,7 +62,6 @@ def visualize_prediction(  # noqa: PLR0913
         cmap = ListedColormap(colors_with_nodata)
         vmax = len(colors_with_nodata) - 1  # = num_classes (inclut le gris)
 
-
     sample_name = "sample" if sample_name is None else sample_name
 
     if save_samples and save_path is not None:
@@ -123,4 +123,3 @@ def visualize_prediction(  # noqa: PLR0913
         plt.savefig(save_path)
     plt.close(fig)
     return fig
-

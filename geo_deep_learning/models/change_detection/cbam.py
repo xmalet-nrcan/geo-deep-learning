@@ -1,4 +1,5 @@
-"""CBAM — Convolutional Block Attention Module for SAR Change Detection.
+"""
+CBAM — Convolutional Block Attention Module for SAR Change Detection.
 
 Applies sequential *channel attention* then *spatial attention* on the input
 feature maps.  When placed after FiLM conditioning and before the Transformer
@@ -21,8 +22,7 @@ Usage in ChangeDetectionModel:
 from __future__ import annotations
 
 import torch
-import torch.nn as nn
-from torch import Tensor
+from torch import Tensor, nn
 
 
 class ChannelAttention(nn.Module):
@@ -53,7 +53,9 @@ class SpatialAttention(nn.Module):
     def __init__(self, kernel_size: int = 7) -> None:
         super().__init__()
         padding = kernel_size // 2
-        self.conv = nn.Conv2d(2, 1, kernel_size=kernel_size, padding=padding, bias=False)
+        self.conv = nn.Conv2d(
+            2, 1, kernel_size=kernel_size, padding=padding, bias=False
+        )
 
     def forward(self, x: Tensor) -> Tensor:
         """x: [B, C, H, W] → spatially weighted features."""
@@ -65,7 +67,8 @@ class SpatialAttention(nn.Module):
 
 
 class CBAM(nn.Module):
-    """CBAM: Channel attention → Spatial attention (residual).
+    """
+    CBAM: Channel attention → Spatial attention (residual).
 
     Args:
         in_channels: Number of input feature channels.

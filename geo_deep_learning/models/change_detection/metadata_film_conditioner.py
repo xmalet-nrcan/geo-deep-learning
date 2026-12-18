@@ -1,4 +1,5 @@
-"""FiLM (Feature-wise Linear Modulation) conditioner for RCM SAR metadata.
+"""
+FiLM (Feature-wise Linear Modulation) conditioner for RCM SAR metadata.
 
 Instead of feeding SAT_PASS and BEAM as constant spatial bands to the
 Transformer encoder (wasting 2 of its channels), this module encodes them
@@ -23,12 +24,12 @@ Reference:
 from __future__ import annotations
 
 import torch
-import torch.nn as nn
-from torch import Tensor
+from torch import Tensor, nn
 
 
 class MetadataFiLMConditioner(nn.Module):
-    """Generate FiLM parameters from categorical acquisition metadata.
+    """
+    Generate FiLM parameters from categorical acquisition metadata.
 
     Each metadata field is embedded independently, then all embeddings are
     concatenated and passed through a shared MLP to produce per-channel
@@ -38,10 +39,11 @@ class MetadataFiLMConditioner(nn.Module):
         in_channels: Number of image channels to modulate.
         metadata_fields: Dict mapping field name to number of categories.
             Example: {"sat_pass": 2, "beam": 4, "season": 4, "satellite_id": 3}
-            If None, falls back to default {"sat_pass": num_sat_pass, "beam": num_beams}.
+            If None, falls back to ``{"sat_pass": num_sat_pass, "beam": num_beams}``.
         num_sat_pass: (backward compat) Number of satellite pass categories.
         num_beams: (backward compat) Number of beam categories.
         embed_dim: Dimension of the embedding vector per field.
+
     """
 
     def __init__(
@@ -59,17 +61,21 @@ class MetadataFiLMConditioner(nn.Module):
         # Build embedding layers for each metadata field
         if metadata_fields is not None:
             self._field_names = list(metadata_fields.keys())
-            self.embeddings = nn.ModuleDict({
-                name: nn.Embedding(num_classes, embed_dim)
-                for name, num_classes in metadata_fields.items()
-            })
+            self.embeddings = nn.ModuleDict(
+                {
+                    name: nn.Embedding(num_classes, embed_dim)
+                    for name, num_classes in metadata_fields.items()
+                }
+            )
         else:
             # Backward-compatible default: sat_pass + beam
             self._field_names = ["sat_pass", "beam"]
-            self.embeddings = nn.ModuleDict({
-                "sat_pass": nn.Embedding(num_sat_pass, embed_dim),
-                "beam": nn.Embedding(num_beams, embed_dim),
-            })
+            self.embeddings = nn.ModuleDict(
+                {
+                    "sat_pass": nn.Embedding(num_sat_pass, embed_dim),
+                    "beam": nn.Embedding(num_beams, embed_dim),
+                }
+            )
 
         total_embed_dim = embed_dim * len(self._field_names)
 
@@ -98,7 +104,8 @@ class MetadataFiLMConditioner(nn.Module):
         beam: Tensor | None = None,
         **metadata_kwargs: Tensor,
     ) -> Tensor:
-        """Apply FiLM conditioning to input features.
+        """
+        Apply FiLM conditioning to input features.
 
         Args:
             features: [B, C, H, W] image features.
@@ -110,6 +117,7 @@ class MetadataFiLMConditioner(nn.Module):
 
         Returns:
             Conditioned features [B, C, H, W].
+
         """
         # Collect all metadata tensors in field order
         all_metadata: dict[str, Tensor | None] = {}
@@ -129,9 +137,7 @@ class MetadataFiLMConditioner(nn.Module):
                     torch.zeros(batch_size, self.embed_dim, device=features.device)
                 )
             else:
-                embedded.append(
-                    self.embeddings[name](all_metadata[name].long())
-                )
+                embedded.append(self.embeddings[name](all_metadata[name].long()))
 
         combined = torch.cat(embedded, dim=1)  # [B, total_embed_dim]
         film_params = self.film_generator(combined)  # [B, 2*C]

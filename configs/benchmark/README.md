@@ -1,7 +1,5 @@
 # Benchmark predict multi-modèles — configs
 
-Plan : [`docs/dev-plans/2026-10-08_model_benchmark_predict.md`](../../docs/dev-plans/2026-10-08_model_benchmark_predict.md).
-
 Exécute **plusieurs modèles** sur un jeu de test de production fixe
 (`model_benchmark.vw_input_files_for_model_test`, scanfire) et range les sorties
 pour comparaison :
@@ -29,6 +27,11 @@ noms **identiques entre modèles** pour un même cas de test. Pas de `merged_all
 
 Règles du registre : `name` ∈ `^[A-Za-z0-9_.-]+$`, unique (= dossier de sortie et
 `model_benchmark.test_runs.model_name`) ; `config` relatif = relatif à `models.yaml`.
+
+Le service d’orchestration s’appuie sur le dépôt ScanFire séparé. Configurez
+`SCANFIRE_MODULES_DIR`, `RCM_DATA_DIR` et `DATABASE_URL` dans `.env` avant de
+lancer `make benchmark-start`. Le Dockerfile d’orchestration utilise le lock CUDA
+du dépôt et ajoute les dépendances décrites dans `requirements-orchestrator.txt`.
 
 ## Dériver une config predict depuis une config d'entraînement
 

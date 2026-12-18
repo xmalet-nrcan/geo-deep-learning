@@ -78,7 +78,9 @@ def load_weights_from_checkpoint(
     n_loaded = len(state_dict) - len(result.unexpected_keys)
     n_total = len(dict(model.named_parameters())) + len(dict(model.named_buffers()))
     logger.info(
-        "Loaded %d/%d parameters from checkpoint.", n_loaded, n_total,
+        "Loaded %d/%d parameters from checkpoint.",
+        n_loaded,
+        n_total,
     )
     if result.missing_keys:
         logger.warning(

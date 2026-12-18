@@ -1,4 +1,5 @@
-"""Stochastic Channel Dropout — SAR-specific input regularization.
+"""
+Stochastic Channel Dropout — SAR-specific input regularization.
 
 During training, randomly drops entire input channels (bands) with a given
 probability.  This forces the model to not over-rely on any single Stokes
@@ -12,7 +13,9 @@ For SAR data this is especially useful because:
 This is applied AFTER FiLM/CBAM but BEFORE the encoder.
 
 Usage in ChangeDetectionModel:
-    self.channel_dropout = ChannelDropout(drop_prob=0.1) if use_channel_dropout else None
+    self.channel_dropout = (
+        ChannelDropout(drop_prob=0.1) if use_channel_dropout else None
+    )
     # In forward:
     if self.training and self.channel_dropout is not None:
         x1 = self.channel_dropout(x1)
@@ -22,12 +25,12 @@ Usage in ChangeDetectionModel:
 from __future__ import annotations
 
 import torch
-import torch.nn as nn
-from torch import Tensor
+from torch import Tensor, nn
 
 
 class ChannelDropout(nn.Module):
-    """Drop entire channels (bands) randomly during training.
+    """
+    Drop entire channels (bands) randomly during training.
 
     Unlike standard Dropout2d which drops spatial feature maps in hidden layers,
     this is designed for INPUT channels and guarantees at least `min_channels`
@@ -42,6 +45,7 @@ class ChannelDropout(nn.Module):
         consistent_temporal: If True, uses the SAME dropout mask for both
             pre and post images (call with same random state). This is handled
             externally by calling with a shared mask.
+
     """
 
     def __init__(
@@ -54,7 +58,8 @@ class ChannelDropout(nn.Module):
         self._min_channels_override = min_channels
 
     def forward(self, x: Tensor, mask: Tensor | None = None) -> Tensor:
-        """Apply channel dropout.
+        """
+        Apply channel dropout.
 
         Args:
             x: [B, C, H, W] input features.
@@ -63,6 +68,7 @@ class ChannelDropout(nn.Module):
 
         Returns:
             Tensor with some channels zeroed out (scaled by 1/(1-effective_drop_rate)).
+
         """
         if not self.training or self.drop_prob <= 0:
             return x
@@ -79,15 +85,18 @@ class ChannelDropout(nn.Module):
         return x
 
     def _generate_mask(self, num_channels: int, device: torch.device) -> Tensor:
-        """Generate a channel mask guaranteeing min_channels remain.
+        """
+        Generate a channel mask guaranteeing min_channels remain.
 
         If min_channels was not set explicitly, uses ceil(num_channels / 2)
         with a hard floor of 3. This ensures at least half the bands survive.
 
         Returns:
             mask: [1, C, 1, 1] binary mask (1=keep, 0=drop).
+
         """
         import math
+
         if self._min_channels_override is not None:
             min_ch = self._min_channels_override
         else:
@@ -109,7 +118,8 @@ class ChannelDropout(nn.Module):
         return mask.view(1, -1, 1, 1)
 
     def generate_shared_mask(self, num_channels: int, device: torch.device) -> Tensor:
-        """Generate a mask to be shared between pre and post images.
+        """
+        Generate a mask to be shared between pre and post images.
 
         Call this once per batch, then pass the result to forward() for both images.
         """

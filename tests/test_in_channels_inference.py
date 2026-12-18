@@ -9,14 +9,14 @@ pytest.importorskip("rasterio")
 pytest.importorskip("lightning")
 pytest.importorskip("kornia")
 
-from geo_deep_learning.datasets.rcm_change_detection_dataset import (  # noqa: E402
+from geo_deep_learning.datasets.rcm_change_detection_dataset import (
     BandName,
     RCMChangeDetectionDataset,
 )
-from geo_deep_learning.datasets.rcm_change_detection_dataset_merge_pre_post import (  # noqa: E402
+from geo_deep_learning.datasets.rcm_change_detection_dataset_merge_pre_post import (
     RCMChangeDetectionDatasetMergePrePost,
 )
-from geo_deep_learning.tasks_with_models.change_detection_changeformer import (  # noqa: E402
+from geo_deep_learning.tasks_with_models.change_detection_changeformer import (
     ChangeDetectionChangeFormer,
 )
 
@@ -39,15 +39,19 @@ def test_dataset_num_input_channels(kwargs: dict, expected: int) -> None:
 
 def test_merge_pre_post_doubles_channels() -> None:
     n = RCMChangeDetectionDatasetMergePrePost.num_input_channels(
-        band_names=["S0", "RR"], separate_metadata=False,
+        band_names=["S0", "RR"],
+        separate_metadata=False,
     )
     assert n == 2 * (2 + 1 + 3)
 
 
-def _fake_module(in_channels: int | None, num_input_channels: int | None) -> SimpleNamespace:
+def _fake_module(
+    in_channels: int | None, num_input_channels: int | None
+) -> SimpleNamespace:
     datamodule = (
         SimpleNamespace(num_input_channels=num_input_channels)
-        if num_input_channels is not None else None
+        if num_input_channels is not None
+        else None
     )
     trainer = SimpleNamespace(datamodule=datamodule)
     return SimpleNamespace(

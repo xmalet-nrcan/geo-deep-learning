@@ -43,11 +43,17 @@ def _config(**model_overrides: object) -> dict:
     model_args.update(model_overrides)
     return {
         "model": {
-            "class_path": "tasks_with_models.change_detection_changeformer.ChangeDetectionChangeFormer",
+            "class_path": (
+                "tasks_with_models.change_detection_changeformer."
+                "ChangeDetectionChangeFormer"
+            ),
             "init_args": model_args,
         },
         "data": {
-            "class_path": "datamodules.rcm_change_detection_datamodule.RcmChangeDetectionDataModule",
+            "class_path": (
+                "datamodules.rcm_change_detection_datamodule."
+                "RcmChangeDetectionDataModule"
+            ),
             "init_args": {
                 "csv_root_folder": vbc.OVERRIDE_PLACEHOLDER,
                 "csv_file_name": vbc.OVERRIDE_PLACEHOLDER,
@@ -66,7 +72,9 @@ def _write(path: Path, data: object) -> Path:
 
 
 def _registry(
-    tmp_path: Path, models: list[dict], output_root: str | None = "/out",
+    tmp_path: Path,
+    models: list[dict],
+    output_root: str | None = "/out",
 ) -> Path:
     data: dict = {"models": models}
     if output_root is not None:
@@ -276,7 +284,9 @@ def test_compare_hparams_match(defaults: dict) -> None:
     ],
 )
 def test_compare_hparams_architecture_mismatch(
-    defaults: dict, ckpt_override: dict, fragment: str,
+    defaults: dict,
+    ckpt_override: dict,
+    fragment: str,
 ) -> None:
     cfg = _config()
     issues = vbc.compare_hparams(
@@ -342,7 +352,8 @@ def test_check_checkpoint_end_to_end(tmp_path: Path, defaults: dict) -> None:  #
     ckpt_path = tmp_path / "ckpts" / "model.ckpt"
     ckpt_path.parent.mkdir()
     torch.save(
-        {"hyper_parameters": _ckpt_hparams(use_cbam=False), "state_dict": {}}, ckpt_path,
+        {"hyper_parameters": _ckpt_hparams(use_cbam=False), "state_dict": {}},
+        ckpt_path,
     )
     path_maps = vbc.parse_path_maps([f"/app/models_checkpoints={ckpt_path.parent}"])
 
@@ -353,7 +364,8 @@ def test_check_checkpoint_end_to_end(tmp_path: Path, defaults: dict) -> None:  #
 
 def test_check_checkpoint_missing_file(tmp_path: Path) -> None:
     issues, ckpt = vbc.check_checkpoint(
-        _model(), _config(weights_from_checkpoint_path=str(tmp_path / "x.ckpt")),
+        _model(),
+        _config(weights_from_checkpoint_path=str(tmp_path / "x.ckpt")),
     )
     assert ckpt is None
     assert any("file not found" in i.message for i in _errors(issues))
@@ -408,7 +420,12 @@ def test_build_override() -> None:
 # ---------------------------------------------------------------------------
 
 SCANFIRE_BENCHMARK_DIR = (
-    REPO_ROOT.parent / "scanfire" / "scanfire_modules" / "pipeline" / "orchestrator" / "benchmark"
+    REPO_ROOT.parent
+    / "scanfire"
+    / "scanfire_modules"
+    / "pipeline"
+    / "orchestrator"
+    / "benchmark"
 )
 
 
@@ -431,7 +448,9 @@ def test_override_in_sync_with_scanfire(name: str, root: str, csv_dir: str) -> N
     """The override validated here is exactly the one the orchestrator writes."""
     scanfire_override = _load_scanfire("override")
     assert scanfire_override.build_override(name, root, csv_dir) == vbc.build_override(
-        name, root, csv_dir,
+        name,
+        root,
+        csv_dir,
     )
     assert scanfire_override.PREDICT_DATASET_CLASS == vbc.PREDICT_DATASET_CLASS
     assert scanfire_override.BENCHMARK_CSV_FILE_NAME == vbc.BENCHMARK_CSV_FILE_NAME
@@ -463,7 +482,8 @@ def test_repository_registry_is_valid() -> None:
 
 
 @pytest.mark.skipif(
-    os.environ.get("GDL_RUN_CLI_TESTS") != "1", reason="slow: set GDL_RUN_CLI_TESTS=1",
+    os.environ.get("GDL_RUN_CLI_TESTS") != "1",
+    reason="slow: set GDL_RUN_CLI_TESTS=1",
 )
 def test_repository_registry_cli() -> None:
     issues = vbc.validate(vbc.DEFAULT_MODELS_FILE, skip_checkpoint=True, cli=True)
@@ -471,7 +491,8 @@ def test_repository_registry_cli() -> None:
 
 
 @pytest.mark.skipif(
-    os.environ.get("GDL_RUN_CLI_TESTS") != "1", reason="slow: set GDL_RUN_CLI_TESTS=1",
+    os.environ.get("GDL_RUN_CLI_TESTS") != "1",
+    reason="slow: set GDL_RUN_CLI_TESTS=1",
 )
 def test_check_load_weights_detects_architecture_mismatch(defaults: dict) -> None:  # noqa: ARG001
     from geo_deep_learning.tasks_with_models.change_detection_changeformer import (
@@ -490,7 +511,10 @@ def test_check_load_weights_detects_architecture_mismatch(defaults: dict) -> Non
     }
     args = {k: v for k, v in cfg["model"]["init_args"].items() if k not in skip}
     task = ChangeDetectionChangeFormer(
-        main_loss=None, secondary_loss=None, in_channels=10, **args,
+        main_loss=None,
+        secondary_loss=None,
+        in_channels=10,
+        **args,
     )
     task.configure_model()
     ckpt = {

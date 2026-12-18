@@ -25,9 +25,11 @@ Exit code: ``0`` if no ERROR, ``1`` otherwise.
 Examples::
 
     python scripts/validate_benchmark_configs.py
-    python scripts/validate_benchmark_configs.py --model cs2base_cosine_restarts_e24 --cli --load-weights
+    python scripts/validate_benchmark_configs.py \
+        --model cs2base_cosine_restarts_e24 --cli --load-weights
     # On a workstation, map container paths to local ones:
-    python scripts/validate_benchmark_configs.py --path-map /app/models_checkpoints=D:/checkpoints
+    python scripts/validate_benchmark_configs.py \
+        --path-map /app/models_checkpoints=D:/checkpoints
 """
 
 from __future__ import annotations
@@ -256,7 +258,10 @@ def load_registry(models_file: Path) -> tuple[Registry, list[Issue]]:
 
 
 def select_models(
-    registry: Registry, names: Sequence[str] | None, *, include_disabled: bool = False,
+    registry: Registry,
+    names: Sequence[str] | None,
+    *,
+    include_disabled: bool = False,
 ) -> tuple[list[BenchmarkModel], list[Issue]]:
     issues: list[Issue] = []
     models = registry.models
@@ -281,7 +286,8 @@ def select_models(
 
 
 def load_config(
-    model: BenchmarkModel, path_maps: Sequence[tuple[str, str]] = (),
+    model: BenchmarkModel,
+    path_maps: Sequence[tuple[str, str]] = (),
 ) -> tuple[dict | None, list[Issue]]:
     path = map_path(model.config, path_maps)
     if not path.is_file():
@@ -327,7 +333,8 @@ def check_static(model: BenchmarkModel, cfg: dict) -> list[Issue]:
     if not str(class_path).endswith(TASK_CLASS_NAME):
         add(
             ERROR,
-            f"model.class_path must be {TASK_CLASS_NAME} (benchmark layout), got {class_path!r}",
+            f"model.class_path must be {TASK_CLASS_NAME} (benchmark layout), "
+            f"got {class_path!r}",
         )
 
     model_args = _init_args(cfg, "model")
@@ -337,7 +344,8 @@ def check_static(model: BenchmarkModel, cfg: dict) -> list[Issue]:
         if key in model_args:
             add(
                 WARNING,
-                f"model.init_args.{key} is overridden by the benchmark orchestrator - remove it",
+                f"model.init_args.{key} is overridden by the benchmark "
+                "orchestrator - remove it",
             )
     for key in OVERRIDDEN_DATA_ARGS:
         value = data_args.get(key)
@@ -345,7 +353,8 @@ def check_static(model: BenchmarkModel, cfg: dict) -> list[Issue]:
             continue
         add(
             WARNING,
-            f"data.init_args.{key}={value!r} is overridden by the benchmark orchestrator",
+            f"data.init_args.{key}={value!r} is overridden by the benchmark "
+            "orchestrator",
         )
 
     if not model_args.get("weights_from_checkpoint_path"):
@@ -377,7 +386,8 @@ def check_static(model: BenchmarkModel, cfg: dict) -> list[Issue]:
             if int(explicit) != expected:
                 add(
                     ERROR,
-                    f"in_channels={explicit} but band_names/separate_metadata give {expected}",
+                    f"in_channels={explicit} but band_names/separate_metadata "
+                    f"give {expected}",
                 )
     return issues
 
@@ -400,7 +410,7 @@ def _normalize(key: str, value: Any) -> Any:
 
 
 def task_defaults() -> dict[str, Any]:
-    """``__init__`` defaults of the task (effective value of keys absent from a config)."""
+    """Return task defaults used for keys absent from a config."""
     sys.path[:0] = [p for p in (str(REPO_ROOT), str(PACKAGE_ROOT)) if p not in sys.path]
     from geo_deep_learning.tasks_with_models.change_detection_changeformer import (  # noqa: PLC0415
         ChangeDetectionChangeFormer,
@@ -438,7 +448,8 @@ def compare_hparams(
                         WARNING,
                         model_name,
                         "checkpoint",
-                        f"{key}={cfg_value!r} in config but absent from checkpoint hparams "
+                        f"{key}={cfg_value!r} in config but absent from "
+                        "checkpoint hparams "
                         "(older code? trained with the feature disabled)",
                     ),
                 )
@@ -466,7 +477,8 @@ def compare_hparams(
                 ERROR,
                 model_name,
                 "checkpoint",
-                f"in_channels: band_names/separate_metadata give {expected_in_channels} "
+                f"in_channels: band_names/separate_metadata give "
+                f"{expected_in_channels} "
                 f"!= checkpoint={ckpt_in} (band_names={data_args.get('band_names')})",
             ),
         )
@@ -483,7 +495,9 @@ def compare_hparams(
 
 
 def check_checkpoint(
-    model: BenchmarkModel, cfg: dict, path_maps: Sequence[tuple[str, str]] = (),
+    model: BenchmarkModel,
+    cfg: dict,
+    path_maps: Sequence[tuple[str, str]] = (),
 ) -> tuple[list[Issue], dict | None]:
     model_args = _init_args(cfg, "model")
     data_args = _init_args(cfg, "data")
@@ -524,7 +538,12 @@ def check_checkpoint(
             ),
         ], ckpt
     return compare_hparams(
-        model.name, model_args, data_args, hparams, task_defaults(), expected_in,
+        model.name,
+        model_args,
+        data_args,
+        hparams,
+        task_defaults(),
+        expected_in,
     ), ckpt
 
 
@@ -573,7 +592,8 @@ def check_cli(
     with tempfile.TemporaryDirectory() as tmp:
         override_path = Path(tmp) / "benchmark_override.yaml"
         override_path.write_text(
-            yaml.safe_dump(override, sort_keys=False), encoding="utf-8",
+            yaml.safe_dump(override, sort_keys=False),
+            encoding="utf-8",
         )
         cmd = [
             sys.executable,
@@ -672,7 +692,9 @@ def check_load_weights(model: BenchmarkModel, cfg: dict, ckpt: dict) -> list[Iss
     kwargs["in_channels"] = _num_input_channels(data_args)
     try:
         task = ChangeDetectionChangeFormer(
-            main_loss=None, secondary_loss=None, **kwargs,
+            main_loss=None,
+            secondary_loss=None,
+            **kwargs,
         )
         task.configure_model()
         state = {
@@ -690,7 +712,8 @@ def check_load_weights(model: BenchmarkModel, cfg: dict, ckpt: dict) -> list[Iss
                 ERROR,
                 model.name,
                 "weights",
-                f"{len(result.missing_keys)} missing key(s), e.g. {result.missing_keys[:5]}",
+                f"{len(result.missing_keys)} missing key(s), "
+                f"e.g. {result.missing_keys[:5]}",
             ),
         )
     if result.unexpected_keys:
@@ -699,7 +722,8 @@ def check_load_weights(model: BenchmarkModel, cfg: dict, ckpt: dict) -> list[Iss
                 ERROR,
                 model.name,
                 "weights",
-                f"{len(result.unexpected_keys)} unexpected key(s), e.g. {result.unexpected_keys[:5]}",
+                f"{len(result.unexpected_keys)} unexpected key(s), "
+                f"e.g. {result.unexpected_keys[:5]}",
             ),
         )
     return issues
@@ -726,7 +750,9 @@ def validate(
     if any(i.level == ERROR and i.model == "<registry>" for i in issues):
         return issues
     models, select_issues = select_models(
-        registry, names, include_disabled=include_disabled,
+        registry,
+        names,
+        include_disabled=include_disabled,
     )
     issues += select_issues
     root = output_root or registry.output_root or ""
@@ -752,7 +778,8 @@ def validate(
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter,
+        description=__doc__,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     parser.add_argument(
         "--models-file",
@@ -768,7 +795,9 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--include-disabled", action="store_true")
     parser.add_argument(
-        "--skip-checkpoint", action="store_true", help="Do not open checkpoints.",
+        "--skip-checkpoint",
+        action="store_true",
+        help="Do not open checkpoints.",
     )
     parser.add_argument(
         "--cli",
@@ -776,18 +805,24 @@ def build_parser() -> argparse.ArgumentParser:
         help="Run LightningCLI --print_config with the override.",
     )
     parser.add_argument(
-        "--load-weights", action="store_true", help="Strict weight loading on CPU.",
+        "--load-weights",
+        action="store_true",
+        help="Strict weight loading on CPU.",
     )
     parser.add_argument(
         "--path-map",
         action="append",
         default=[],
         metavar="SRC=DST",
-        help="Translate a path prefix (e.g. /app/models_checkpoints=D:/ckpt). Repeatable.",
+        help=(
+            "Translate a path prefix "
+            "(e.g. /app/models_checkpoints=D:/ckpt). Repeatable."
+        ),
     )
     parser.add_argument("--output-root", default=os.environ.get("BENCHMARK_OUTPUT_DIR"))
     parser.add_argument(
-        "--csv-dir", default=os.environ.get("BENCHMARK_CSV_DIR", DEFAULT_CSV_DIR),
+        "--csv-dir",
+        default=os.environ.get("BENCHMARK_CSV_DIR", DEFAULT_CSV_DIR),
     )
     parser.add_argument("-v", "--verbose", action="store_true")
     return parser

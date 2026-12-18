@@ -1,9 +1,11 @@
-"""Intermediate dataset adding tiling and spatial-context buffer to any CSV dataset.
+"""
+Intermediate dataset adding tiling and spatial-context buffer to any CSV dataset.
 
 Sits between :class:`ChangeDetectionDataset` and domain-specific datasets such
 as :class:`RCMChangeDetectionDataset`.  Callers only need to implement
 :meth:`_build_raw_file_list` to supply their per-sample file dicts.
 """
+
 from __future__ import annotations
 
 import logging
@@ -26,14 +28,15 @@ def _read_image_and_get_no_data_default(
     path: str,
     in_dtype: np.dtype = np.int16,
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Fallback image reader used when a subclass does not override *_read_image_and_get_no_data*."""
+    """Read an image when a subclass does not override the reader."""
     with rio.open(path) as src:
         arr = src.read().astype(in_dtype)
     return arr, (arr[0, :, :] == 1)
 
 
 class TiledChangeDetectionDataset(ChangeDetectionDataset):
-    """``ChangeDetectionDataset`` extended with tiling and spatial-context buffer.
+    """
+    ``ChangeDetectionDataset`` extended with tiling and spatial-context buffer.
 
     Responsibilities
     ----------------
@@ -64,7 +67,8 @@ class TiledChangeDetectionDataset(ChangeDetectionDataset):
         path: str,
         in_dtype: np.dtype = np.int16,
     ) -> tuple[np.ndarray, np.ndarray]:
-        """Read a GeoTIFF; return ``(array [C,H,W], bitmask [H,W])``.
+        """
+        Read a GeoTIFF; return ``(array [C,H,W], bitmask [H,W])``.
 
         Subclasses may override to change the dtype default or mask logic.
         """
@@ -88,6 +92,7 @@ class TiledChangeDetectionDataset(ChangeDetectionDataset):
                 (no overlap).  Set smaller for overlapping tiles.
             predict_overlap_buffer: Pixels loaded from each neighbouring cell
                 on every side.  0 disables the feature.
+
         """
         # Must be set BEFORE super().__init__() because it triggers _load_files().
         self.tile_size = tile_size
@@ -96,8 +101,10 @@ class TiledChangeDetectionDataset(ChangeDetectionDataset):
         self._cell_grid_index: dict[tuple[int, int], list[dict[str, Any]]] = {}
 
         super().__init__(
-            csv_root_folder, patches_root_folder,
-            split_or_csv_file_name, norm_stats,
+            csv_root_folder,
+            patches_root_folder,
+            split_or_csv_file_name,
+            norm_stats,
         )
 
     # ------------------------------------------------------------------
@@ -105,7 +112,8 @@ class TiledChangeDetectionDataset(ChangeDetectionDataset):
     # ------------------------------------------------------------------
 
     def _load_files(self) -> list[dict[str, Any]]:
-        """Load file entries, build the spatial index, and apply tiling.
+        """
+        Load file entries, build the spatial index, and apply tiling.
 
         Subclasses provide the per-sample file dicts via
         :meth:`_build_raw_file_list`; this method handles the rest.
@@ -116,12 +124,15 @@ class TiledChangeDetectionDataset(ChangeDetectionDataset):
             self._build_cell_grid_index(files)
 
         if self.tile_size is not None:
-            files = self._expand_files_with_tiles(files, padding=self._predict_overlap_buffer)
+            files = self._expand_files_with_tiles(
+                files, padding=self._predict_overlap_buffer
+            )
 
         return files
 
     def _build_raw_file_list(self) -> list[dict[str, Any]]:
-        """Return the raw per-sample file dicts (no tiling, no index).
+        """
+        Return the raw per-sample file dicts (no tiling, no index).
 
         **Must be overridden** by every concrete subclass to supply the
         dataset-specific CSV schema.
@@ -132,6 +143,7 @@ class TiledChangeDetectionDataset(ChangeDetectionDataset):
             Each dict must contain at least ``"image_pre"`` and ``"image"``
             keys with valid file paths, plus whatever additional keys are
             needed by the subclass (``"cell_id"``, ``"group_id_pre"``, …).
+
         """
         raise NotImplementedError(
             f"{type(self).__name__} must implement _build_raw_file_list()."
@@ -141,8 +153,11 @@ class TiledChangeDetectionDataset(ChangeDetectionDataset):
     # Tiling helpers
     # ------------------------------------------------------------------
 
-    def _expand_files_with_tiles(self, files: list[dict], padding: int = 0) -> list[dict]:
-        """Split images larger than *tile_size* into a grid of tiles.
+    def _expand_files_with_tiles(
+        self, files: list[dict], padding: int = 0
+    ) -> list[dict]:
+        """
+        Split images larger than *tile_size* into a grid of tiles.
 
         Images that already fit within *tile_size* (after adding *padding* on
         every side, used by the buffered / predict-overlap path) are kept
@@ -154,6 +169,7 @@ class TiledChangeDetectionDataset(ChangeDetectionDataset):
             padding: extra pixels added on every side before computing the
                 tile grid, matching the spatial-context buffer size. ``0``
                 (the default) reproduces the plain, unbuffered behaviour.
+
         """
         tile_h, tile_w = self.tile_size
         stride_h, stride_w = self.tile_stride
@@ -171,14 +187,19 @@ class TiledChangeDetectionDataset(ChangeDetectionDataset):
             for r in self._tile_origins(img_h, tile_h, stride_h):
                 for c in self._tile_origins(img_w, tile_w, stride_w):
                     tile_entry = entry.copy()
-                    tile_entry.update(_tile_row=r, _tile_col=c, _source_h=img_h, _source_w=img_w)
+                    tile_entry.update(
+                        _tile_row=r, _tile_col=c, _source_h=img_h, _source_w=img_w
+                    )
                     expanded.append(tile_entry)
 
         if len(expanded) != n_files:
             logger.info(
                 "Tile expansion%s: %d files → %d tiles (tile_size=%s, stride=%s%s)",
                 " (buffered)" if padding else "",
-                n_files, len(expanded), self.tile_size, self.tile_stride,
+                n_files,
+                len(expanded),
+                self.tile_size,
+                self.tile_stride,
                 f", buffer={padding}" if padding else "",
             )
         return expanded
@@ -191,7 +212,8 @@ class TiledChangeDetectionDataset(ChangeDetectionDataset):
 
     @staticmethod
     def _tile_origins(source: int, tile: int, stride: int) -> list[int]:
-        """Return the sorted, deduplicated tile-origin offsets covering *source*.
+        """
+        Return the sorted, deduplicated tile-origin offsets covering *source*.
 
         Mirrored by ``ChangeDetectionChangeFormer._axis_tile_starts`` so the
         model can reconstruct tile positions from ``source_height`` /
@@ -206,7 +228,8 @@ class TiledChangeDetectionDataset(ChangeDetectionDataset):
         return sorted(set(starts))
 
     def _apply_tile_crop(self, sample: dict, data: dict) -> dict:
-        """Crop spatial tensors and adjust the GeoTIFF profile for a tile.
+        """
+        Crop spatial tensors and adjust the GeoTIFF profile for a tile.
 
         Also applies the buffer transform offset when a spatial-context
         buffer is active.  No-op when tiling is inactive.
@@ -229,10 +252,17 @@ class TiledChangeDetectionDataset(ChangeDetectionDataset):
         th, tw = self.tile_size
 
         # Crop every spatial tensor [C, H, W] → [C, th, tw]
-        for key in ("image", "image_post", "image_pre", "mask", "mask-common", "water_mask"):
+        for key in (
+            "image",
+            "image_post",
+            "image_pre",
+            "mask",
+            "mask-common",
+            "water_mask",
+        ):
             t = sample.get(key)
             if t is not None and isinstance(t, Tensor) and t.dim() >= 3:
-                sample[key] = t[:, r:r + th, c:c + tw]
+                sample[key] = t[:, r : r + th, c : c + tw]
 
         # 2. Tile-crop: shift the GeoTIFF origin by (c, r) pixels
         if sample.get("profile") is not None:
@@ -264,7 +294,9 @@ class TiledChangeDetectionDataset(ChangeDetectionDataset):
         self._cell_grid_index = dict(index)
         logger.info(
             "Built cell grid index: %d positions from %d entries (buffer=%d px).",
-            len(self._cell_grid_index), len(files), self._predict_overlap_buffer,
+            len(self._cell_grid_index),
+            len(files),
+            self._predict_overlap_buffer,
         )
 
     @staticmethod
@@ -278,7 +310,9 @@ class TiledChangeDetectionDataset(ChangeDetectionDataset):
 
     @staticmethod
     def _get_neighbor_slices(
-        buf: int, h: int, w: int,
+        buf: int,
+        h: int,
+        w: int,
     ) -> dict[tuple[int, int], tuple[slice, slice, slice, slice]]:
         """Return source/destination slice pairs for each of the 8 neighbours."""
         cr_dst = slice(buf, buf + w)
@@ -286,14 +320,34 @@ class TiledChangeDetectionDataset(ChangeDetectionDataset):
         rr_dst = slice(buf, buf + h)
         rr_src = slice(0, h)
         return {
-            (+1,  0): (rr_dst, slice(buf + w, buf + w + buf), rr_src, slice(0, buf)),
-            (-1,  0): (rr_dst, slice(0, buf), rr_src, slice(w - buf, w)),
-            ( 0, +1): (slice(0, buf), cr_dst, slice(h - buf, h), cr_src),
-            ( 0, -1): (slice(buf + h, buf + h + buf), cr_dst, slice(0, buf), cr_src),
-            (+1, +1): (slice(0, buf), slice(buf + w, buf + w + buf), slice(h - buf, h), slice(0, buf)),
-            (+1, -1): (slice(buf + h, buf + h + buf), slice(buf + w, buf + w + buf), slice(0, buf), slice(0, buf)),
-            (-1, +1): (slice(0, buf), slice(0, buf), slice(h - buf, h), slice(w - buf, w)),
-            (-1, -1): (slice(buf + h, buf + h + buf), slice(0, buf), slice(0, buf), slice(w - buf, w)),
+            (+1, 0): (rr_dst, slice(buf + w, buf + w + buf), rr_src, slice(0, buf)),
+            (-1, 0): (rr_dst, slice(0, buf), rr_src, slice(w - buf, w)),
+            (0, +1): (slice(0, buf), cr_dst, slice(h - buf, h), cr_src),
+            (0, -1): (slice(buf + h, buf + h + buf), cr_dst, slice(0, buf), cr_src),
+            (+1, +1): (
+                slice(0, buf),
+                slice(buf + w, buf + w + buf),
+                slice(h - buf, h),
+                slice(0, buf),
+            ),
+            (+1, -1): (
+                slice(buf + h, buf + h + buf),
+                slice(buf + w, buf + w + buf),
+                slice(0, buf),
+                slice(0, buf),
+            ),
+            (-1, +1): (
+                slice(0, buf),
+                slice(0, buf),
+                slice(h - buf, h),
+                slice(w - buf, w),
+            ),
+            (-1, -1): (
+                slice(buf + h, buf + h + buf),
+                slice(0, buf),
+                slice(0, buf),
+                slice(w - buf, w),
+            ),
         }
 
     def _find_neighbor_path(
@@ -307,10 +361,12 @@ class TiledChangeDetectionDataset(ChangeDetectionDataset):
             return None
         neighbors: list[dict[str, Any]] = self._cell_grid_index.get(neighbor_rc, [])
         for c in neighbors:
-            if (c["beam"] == current_entry["beam"]
-                    and c["sat_pass"] == current_entry["sat_pass"]
-                    and c["group_id_pre"] == current_entry["group_id_pre"]
-                    and c["group_id_post"] == current_entry["group_id_post"]):
+            if (
+                c["beam"] == current_entry["beam"]
+                and c["sat_pass"] == current_entry["sat_pass"]
+                and c["group_id_pre"] == current_entry["group_id_pre"]
+                and c["group_id_post"] == current_entry["group_id_post"]
+            ):
                 path = c.get(image_key)
                 if path is not None and Path(str(path)).exists():
                     return str(path)
@@ -320,7 +376,8 @@ class TiledChangeDetectionDataset(ChangeDetectionDataset):
         self,
         index: int,
     ) -> tuple[Tensor, Tensor, Tensor, str, str, int, int]:
-        """Load pre/post images expanded by *buffer* pixels using neighbours.
+        """
+        Load pre/post images expanded by *buffer* pixels using neighbours.
 
         Returns
         -------
@@ -329,6 +386,7 @@ class TiledChangeDetectionDataset(ChangeDetectionDataset):
         common_mask: ``[1, H+2b, W+2b]``
         pre_name, post_name : str
         orig_h, orig_w : int  — original (un-expanded) cell dimensions
+
         """
         data = self.files[index]
         buf = self._predict_overlap_buffer
@@ -344,9 +402,9 @@ class TiledChangeDetectionDataset(ChangeDetectionDataset):
         rc = self._parse_cell_id(data["cell_id"])
         if rc is not None:
             r, c_idx = rc
-            for (dr, dc), (dst_r, dst_c, src_r, src_c) in (
-                self._get_neighbor_slices(buf, orig_h, orig_w).items()
-            ):
+            for (dr, dc), (dst_r, dst_c, src_r, src_c) in self._get_neighbor_slices(
+                buf, orig_h, orig_w
+            ).items():
                 nb_rc = (r + dr, c_idx + dc)
                 pre_path = self._find_neighbor_path(data, nb_rc, "image_pre")
                 post_path = self._find_neighbor_path(data, nb_rc, "image")
@@ -366,7 +424,8 @@ class TiledChangeDetectionDataset(ChangeDetectionDataset):
             common,
             Path(data["image_pre"]).name,
             Path(data["image"]).name,
-            orig_h, orig_w,
+            orig_h,
+            orig_w,
         )
 
     # Override _load_image to activate buffer loading when requested
@@ -387,7 +446,8 @@ class TiledChangeDetectionDataset(ChangeDetectionDataset):
         mask: Tensor,
         data: dict,
     ) -> Tensor:
-        """Pad a single-cell mask/raster to the buffered image size.
+        """
+        Pad a single-cell mask/raster to the buffered image size.
 
         Call this from :meth:`_load_water_mask` (and similar loaders) after
         loading the raw file-level tensor.
@@ -402,7 +462,7 @@ class TiledChangeDetectionDataset(ChangeDetectionDataset):
         exp_h = orig_h + 2 * buf
         exp_w = orig_w + 2 * buf
         padded = torch.zeros((1, exp_h, exp_w), dtype=mask.dtype)
-        padded[:, buf:buf + orig_h, buf:buf + orig_w] = mask
+        padded[:, buf : buf + orig_h, buf : buf + orig_w] = mask
         return padded
 
     def _load_static_raster_with_buffer(
@@ -411,7 +471,8 @@ class TiledChangeDetectionDataset(ChangeDetectionDataset):
         image_key: str,
         fill_value: float = 0.0,
     ) -> tuple[Tensor, str]:
-        """Load a single-band static raster expanded by *buffer* using neighbours.
+        """
+        Load a single-band static raster expanded by *buffer* using neighbours.
 
         Mirrors :meth:`_load_image_with_buffer` but for a single-band, static
         per-cell raster such as the water mask.  The central cell is placed at
@@ -430,6 +491,7 @@ class TiledChangeDetectionDataset(ChangeDetectionDataset):
         -------
         raster : ``[1, H+2b, W+2b]`` float tensor
         name   : str
+
         """
         data = self.files[index]
         buf = self._predict_overlap_buffer
@@ -447,14 +509,16 @@ class TiledChangeDetectionDataset(ChangeDetectionDataset):
         rc = self._parse_cell_id(data["cell_id"])
         if rc is not None:
             r, c_idx = rc
-            for (dr, dc), (dst_r, dst_c, src_r, src_c) in (
-                self._get_neighbor_slices(buf, orig_h, orig_w).items()
-            ):
+            for (dr, dc), (dst_r, dst_c, src_r, src_c) in self._get_neighbor_slices(
+                buf, orig_h, orig_w
+            ).items():
                 nb_rc = (r + dr, c_idx + dc)
                 nb_path = self._find_neighbor_path(data, nb_rc, image_key)
                 if nb_path is None:
                     continue
-                n_arr = self._read_neighbor_array(nb_path, nb_rc, image_key, dtype=np.int32)
+                n_arr = self._read_neighbor_array(
+                    nb_path, nb_rc, image_key, dtype=np.int32
+                )
                 if n_arr is None:
                     continue
                 exp[:, dst_r, dst_c] = n_arr[:1, src_r, src_c]
@@ -464,7 +528,8 @@ class TiledChangeDetectionDataset(ChangeDetectionDataset):
 
     @staticmethod
     def _expand_center(center: np.ndarray, buf: int, fill_value: float) -> np.ndarray:
-        """Place a ``[C, H, W]`` array at the centre of a *buf*-pixel padded array.
+        """
+        Place a ``[C, H, W]`` array at the centre of a *buf*-pixel padded array.
 
         The padding ring is initialised to *fill_value*; callers typically
         overwrite parts of it with neighbouring-cell data afterwards (see
@@ -472,9 +537,11 @@ class TiledChangeDetectionDataset(ChangeDetectionDataset):
         """
         channels, height, width = center.shape
         expanded = np.full(
-            (channels, height + 2 * buf, width + 2 * buf), fill_value, dtype=center.dtype,
+            (channels, height + 2 * buf, width + 2 * buf),
+            fill_value,
+            dtype=center.dtype,
         )
-        expanded[:, buf:buf + height, buf:buf + width] = center
+        expanded[:, buf : buf + height, buf : buf + width] = center
         return expanded
 
     def _read_neighbor_array(
@@ -484,7 +551,8 @@ class TiledChangeDetectionDataset(ChangeDetectionDataset):
         image_key: str,
         dtype: np.dtype = np.int16,
     ) -> np.ndarray | None:
-        """Read a neighbouring cell's raster, returning ``None`` on failure.
+        """
+        Read a neighbouring cell's raster, returning ``None`` on failure.
 
         Centralises the best-effort error handling shared by
         :meth:`_load_image_with_buffer` and
@@ -496,7 +564,9 @@ class TiledChangeDetectionDataset(ChangeDetectionDataset):
             arr, _ = self._read_image_and_get_no_data(path, dtype)
             return arr
         except Exception as exc:  # noqa: BLE001 - best-effort neighbour loading
-            logger.debug("Could not load neighbour %s for %s: %s", neighbor_rc, image_key, exc)
+            logger.debug(
+                "Could not load neighbour %s for %s: %s", neighbor_rc, image_key, exc
+            )
             return None
 
     # ------------------------------------------------------------------
@@ -504,7 +574,8 @@ class TiledChangeDetectionDataset(ChangeDetectionDataset):
     # ------------------------------------------------------------------
 
     def _finalize_sample(self, sample: dict, data: dict) -> dict:
-        """Apply tile crop and attach buffer metadata to the sample.
+        """
+        Apply tile crop and attach buffer metadata to the sample.
 
         Subclasses should call this as the **last step** of their
         ``__getitem__`` implementation, replacing the manual call to
@@ -525,9 +596,9 @@ class TiledChangeDetectionDataset(ChangeDetectionDataset):
             if "_tile_row" not in data:
                 # Non-tiled path: dimensions have not been updated yet
                 sample["original_height"] = sample["image"].shape[1]
-                sample["original_width"]  = sample["image"].shape[2]
-            sample["buffer_size"]       = buf
-            sample["cell_orig_height"]  = int(data["_buffer_orig_h"])
-            sample["cell_orig_width"]   = int(data["_buffer_orig_w"])
+                sample["original_width"] = sample["image"].shape[2]
+            sample["buffer_size"] = buf
+            sample["cell_orig_height"] = int(data["_buffer_orig_h"])
+            sample["cell_orig_width"] = int(data["_buffer_orig_w"])
 
         return sample

@@ -1,4 +1,5 @@
-"""Signed Difference Channel — inject the *direction* of change as extra input bands.
+"""
+Signed Difference Channel — inject the *direction* of change as extra input bands.
 
 Most Siamese change-detection decoders combine the two dates either by
 ``torch.abs(f1 - f2)`` (which discards the sign) or by ``torch.cat((f1, f2))``
@@ -34,12 +35,12 @@ Usage in ChangeDetectionModel::
 from __future__ import annotations
 
 import torch
-import torch.nn as nn
-from torch import Tensor
+from torch import Tensor, nn
 
 
 class SignedDifferenceChannel(nn.Module):
-    """Append the signed temporal difference (x1 - x2) as extra input channels.
+    """
+    Append the signed temporal difference (x1 - x2) as extra input channels.
 
     Args:
         in_channels: Number of data-only input channels per image.
@@ -48,6 +49,7 @@ class SignedDifferenceChannel(nn.Module):
             If ``None``, the raw signed difference is appended unchanged.
         normalize: If True, apply a ``tanh`` to keep the signed-difference
             channels bounded to ``[-1, 1]`` (helps when band scales differ).
+
     """
 
     def __init__(
@@ -80,7 +82,6 @@ class SignedDifferenceChannel(nn.Module):
         x2: Tensor,
     ) -> Tensor:
         """Compute signed temporal difference from pre/post images."""
-
         # x1 = pre
         # x2 = post
         #

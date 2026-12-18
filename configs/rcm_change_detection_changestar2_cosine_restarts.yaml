@@ -138,7 +138,7 @@ data:
 #    band_names: [ 'LOCALINCANGLE', 'PDN','PSN','PVN', 'S0' , 'NDSV','RFDI', 'RR','RL']
 #    band_names: [ 'LOCALINCANGLE',  'RR','RL']                  # INTENSITY
 #    band_names: [ 'LOCALINCANGLE', 'PDN','PSN','PVN', 'S0']      # MCHI
-    band_names: [ 'LOCALINCANGLE', 'PDN','PSN','PVN', 'S0' , 'RR','RL' ]   # MCHI + INTENSITY 
+    band_names: [ 'LOCALINCANGLE', 'PDN','PSN','PVN', 'S0' , 'RR','RL' ]   # MCHI + INTENSITY
 
     beams:
     - 'A'

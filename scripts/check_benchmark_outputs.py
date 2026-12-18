@@ -34,7 +34,8 @@ Examples::
 
     python scripts/check_benchmark_outputs.py
     python scripts/check_benchmark_outputs.py --model m1 --model m2 --event 42
-    python scripts/check_benchmark_outputs.py --output-root /mnt/.../benchmark_outputs --no-rasters
+    python scripts/check_benchmark_outputs.py \
+        --output-root /mnt/.../benchmark_outputs --no-rasters
 """
 
 from __future__ import annotations
@@ -44,13 +45,13 @@ import logging
 import os
 import re
 import sys
-from collections import Counter, defaultdict
+from collections import Counter
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import validate_benchmark_configs as vbc  # noqa: E402
+import validate_benchmark_configs as vbc
 
 #: Must match ``geo_deep_learning.datasets.rcm_change_detection_dataset.NO_DATA`` and
 #: ``tasks_with_models.change_detection_changeformer.PROBABILITY_NODATA`` (tested).
@@ -66,7 +67,8 @@ MERGED_ALL = "merged_all.tif"
 PRODUCTION_DIRNAME = "predictions"
 CSV_FILE_NAME = vbc.BENCHMARK_CSV_FILE_NAME
 
-#: ``event-{id}_start-…_end_…_pre-g…-…_post-g…-…[_cell-{cell}]_beam-{beam}_pass-{pass}[_prob].tif``
+#: ``event-{id}_start-…_end_…_pre-g…-…_post-g…-…``
+#: ``[_cell-{cell}]_beam-{beam}_pass-{pass}[_prob].tif``
 NAME_RE = re.compile(
     r"^event-(?P<event>[^_]+)_start-[^_]+_end_[^_]+_pre-g[^_]+_post-g[^_]+"
     r"(?:_cell-(?P<cell>.+?))?_beam-(?P<beam>[^_]+)_pass-(?P<sat_pass>.+?)(?P<prob>_prob)?\.tif$",
@@ -110,7 +112,8 @@ class OutputFile:
 
     @property
     def merged_name(self) -> str:
-        """Per pre/post pair merged raster this per-cell file belongs to.
+        """
+        Per pre/post pair merged raster this per-cell file belongs to.
 
         The pass is normalised (:func:`_pass_key`): per-cell names carry the DB
         ``sat_pass`` (e.g. ``Ascending``) whereas the merge writes the dataset
@@ -138,7 +141,10 @@ class ModelFilters:
     def allows(self, beam: str, sat_pass: str) -> bool:
         if self.beams and beam.upper() not in self.beams:
             return False
-        return not (self.satellite_pass and _pass_key(sat_pass) != _pass_key(self.satellite_pass))
+        return not (
+            self.satellite_pass
+            and _pass_key(sat_pass) != _pass_key(self.satellite_pass)
+        )
 
 
 @dataclass
@@ -147,11 +153,13 @@ class ModelOutputs:
     root: Path
     filters: ModelFilters
     files: dict[str, OutputFile] = field(default_factory=dict)  # key → file
-    grids: dict[str, tuple] = field(default_factory=dict)  # key → (shape, transform, crs)
+    grids: dict[str, tuple] = field(
+        default_factory=dict
+    )  # key → (shape, transform, crs)
 
 
 def _pass_key(value: str) -> str:
-    """``Ascending`` / ``ASC`` / ``ascending`` → ``ASC`` ; ``Descending`` / ``DESC`` → ``DES``."""
+    """Map ascending aliases to ``ASC`` and descending aliases to ``DES``."""
     return str(value).strip().upper()[:3]
 
 
@@ -185,7 +193,9 @@ def model_filters(cfg: dict | None) -> ModelFilters:
     num_classes = int(model_args.get("num_classes") or 1)
     return ModelFilters(
         beams=[str(b).upper() for b in beams],
-        satellite_pass=str(data_args["satellite_pass"]) if data_args.get("satellite_pass") else None,
+        satellite_pass=str(data_args["satellite_pass"])
+        if data_args.get("satellite_pass")
+        else None,
         num_classes=num_classes + 1 if num_classes == 1 else num_classes,
     )
 
@@ -196,7 +206,8 @@ def model_filters(cfg: dict | None) -> ModelFilters:
 
 
 def scan_model(
-    outputs: ModelOutputs, events: set[str] | None,
+    outputs: ModelOutputs,
+    events: set[str] | None,
 ) -> list[Finding]:
     findings: list[Finding] = []
 
@@ -208,7 +219,11 @@ def scan_model(
         add(ERROR, "layout", f"output folder not found: {root}")
         return findings
     if (root / PRODUCTION_DIRNAME).exists():
-        add(ERROR, "layout", f"production layout folder found: {root / PRODUCTION_DIRNAME}")
+        add(
+            ERROR,
+            "layout",
+            f"production layout folder found: {root / PRODUCTION_DIRNAME}",
+        )
     if not (root / LATEST_MANIFEST).is_file():
         add(WARNING, "layout", f"{LATEST_MANIFEST} missing (predict never completed?)")
     if not any((root / RUNS_DIRNAME).glob("*/manifest.json")):
@@ -224,34 +239,62 @@ def scan_model(
             continue
         for path in sorted(entry.iterdir()):
             if path.is_dir():
-                add(ERROR, "layout", f"unexpected sub-folder {entry.name}/{path.name} (benchmark layout is flat)")
+                add(
+                    ERROR,
+                    "layout",
+                    f"unexpected sub-folder {entry.name}/{path.name} "
+                    "(benchmark layout is flat)",
+                )
                 continue
             if path.name == MERGED_ALL:
-                add(ERROR, "layout", f"{entry.name}/{MERGED_ALL} must not exist in the benchmark layout")
+                add(
+                    ERROR,
+                    "layout",
+                    f"{entry.name}/{MERGED_ALL} must not exist in the benchmark layout",
+                )
                 continue
             if path.suffix.lower() != ".tif":
                 continue
             out = parse_name(entry.name, path.name)
             if out is None:
-                add(WARNING, "files", f"unrecognised raster name {entry.name}/{path.name}")
+                add(
+                    WARNING,
+                    "files",
+                    f"unrecognised raster name {entry.name}/{path.name}",
+                )
                 continue
             outputs.files[out.key] = out
 
     by_key = outputs.files
     merged_keys = {
-        f"{o.event_dir}/{_normalise_pass(o.name)}": o.key for o in by_key.values() if o.kind == "merged"
+        f"{o.event_dir}/{_normalise_pass(o.name)}": o.key
+        for o in by_key.values()
+        if o.kind == "merged"
     }
     for out in by_key.values():
         if out.event != out.event_dir:
-            add(ERROR, "files", f"{out.key}: event-{out.event} stored in folder {out.event_dir}")
+            add(
+                ERROR,
+                "files",
+                f"{out.key}: event-{out.event} stored in folder {out.event_dir}",
+            )
         if not outputs.filters.allows(out.beam, out.sat_pass):
-            add(ERROR, "filters", f"{out.key}: beam {out.beam} / pass {out.sat_pass} excluded by the model config")
+            add(
+                ERROR,
+                "filters",
+                f"{out.key}: beam {out.beam} / pass {out.sat_pass} "
+                "excluded by the model config",
+            )
         if out.kind == "cell":
             prob = f"{out.event_dir}/{out.name.removesuffix('.tif')}{PROB_SUFFIX}"
             if prob not in by_key:
                 add(ERROR, "files", f"{out.key}: probability raster missing")
             if out.merged_key not in merged_keys:
-                add(ERROR, "files", f"{out.key}: per-pair merged raster {out.merged_name} missing")
+                add(
+                    ERROR,
+                    "files",
+                    f"{out.key}: per-pair merged raster {out.merged_name} missing",
+                )
         elif out.kind == "prob":
             cls = f"{out.event_dir}/{out.name.removesuffix(PROB_SUFFIX)}.tif"
             if cls not in by_key:
@@ -260,7 +303,11 @@ def scan_model(
     merged_with_cells = {o.merged_key for o in by_key.values() if o.kind == "cell"}
     for norm_key, key in merged_keys.items():
         if norm_key not in merged_with_cells:
-            add(WARNING, "files", f"{key}: merged raster without any per-cell raster (stale run?)")
+            add(
+                WARNING,
+                "files",
+                f"{key}: merged raster without any per-cell raster (stale run?)",
+            )
 
     if not by_key:
         add(ERROR, "files", "no prediction raster found")
@@ -272,12 +319,21 @@ def scan_model(
 # ---------------------------------------------------------------------------
 
 
-def check_expected(outputs: ModelOutputs, csv_dir: Path | None, events: set[str] | None) -> list[Finding]:
+def check_expected(
+    outputs: ModelOutputs, csv_dir: Path | None, events: set[str] | None
+) -> list[Finding]:
     if csv_dir is None:
         return []
     csv_path = csv_dir / outputs.name / CSV_FILE_NAME
     if not csv_path.is_file():
-        return [Finding(WARNING, outputs.name, "expected", f"no exported CSV ({csv_path}) — check skipped")]
+        return [
+            Finding(
+                WARNING,
+                outputs.name,
+                "expected",
+                f"no exported CSV ({csv_path}) — check skipped",
+            )
+        ]
     import csv  # noqa: PLC0415
 
     findings: list[Finding] = []
@@ -288,18 +344,28 @@ def check_expected(outputs: ModelOutputs, csv_dir: Path | None, events: set[str]
             event = str(row.get("event_id", "")).strip()
             if not name or (events and event not in events):
                 continue
-            if not outputs.filters.allows(str(row.get("beam", "")), str(row.get("sat_pass", ""))):
+            if not outputs.filters.allows(
+                str(row.get("beam", "")), str(row.get("sat_pass", ""))
+            ):
                 n_filtered += 1
                 continue
             n_expected += 1
             if f"{event}/{name}" not in outputs.files:
                 findings.append(
-                    Finding(ERROR, outputs.name, "expected", f"exported pair not produced: {event}/{name}"),
+                    Finding(
+                        ERROR,
+                        outputs.name,
+                        "expected",
+                        f"exported pair not produced: {event}/{name}",
+                    ),
                 )
     findings.append(
         Finding(
-            INFO, outputs.name, "expected",
-            f"{n_expected} exported pair(s) checked, {n_filtered} excluded by the model filters ({csv_path})",
+            INFO,
+            outputs.name,
+            "expected",
+            f"{n_expected} exported pair(s) checked, {n_filtered} excluded "
+            f"by the model filters ({csv_path})",
         ),
     )
     return findings
@@ -325,25 +391,41 @@ def check_rasters(outputs: ModelOutputs) -> list[Finding]:
         try:
             with rasterio.open(path) as src:
                 data = src.read(1)
-                outputs.grids[key] = (src.shape, tuple(src.transform)[:6], src.crs.to_string() if src.crs else None)
+                outputs.grids[key] = (
+                    src.shape,
+                    tuple(src.transform)[:6],
+                    src.crs.to_string() if src.crs else None,
+                )
                 if src.crs is None:
                     add(ERROR, f"{key}: no CRS")
                 if src.count != 1:
                     add(ERROR, f"{key}: {src.count} bands (expected 1)")
                 if out.is_prob:
                     if src.dtypes[0] != PROB_DTYPE or src.nodata != PROB_NODATA:
-                        add(ERROR, f"{key}: dtype/nodata {src.dtypes[0]}/{src.nodata} "
-                                   f"(expected {PROB_DTYPE}/{PROB_NODATA})")
+                        add(
+                            ERROR,
+                            f"{key}: dtype/nodata {src.dtypes[0]}/{src.nodata} "
+                            f"(expected {PROB_DTYPE}/{PROB_NODATA})",
+                        )
                     valid = data[data != PROB_NODATA]
-                    if valid.size and (np.nanmin(valid) < 0.0 or np.nanmax(valid) > 1.0 or np.isnan(valid).any()):
+                    if valid.size and (
+                        np.nanmin(valid) < 0.0
+                        or np.nanmax(valid) > 1.0
+                        or np.isnan(valid).any()
+                    ):
                         add(ERROR, f"{key}: probabilities outside [0, 1] or NaN")
                 else:
                     if src.dtypes[0] != CLASS_DTYPE or src.nodata != CLASS_NODATA:
-                        add(ERROR, f"{key}: dtype/nodata {src.dtypes[0]}/{src.nodata} "
-                                   f"(expected {CLASS_DTYPE}/{CLASS_NODATA})")
+                        add(
+                            ERROR,
+                            f"{key}: dtype/nodata {src.dtypes[0]}/{src.nodata} "
+                            f"(expected {CLASS_DTYPE}/{CLASS_NODATA})",
+                        )
                     unexpected = sorted(set(np.unique(data).tolist()) - allowed_classes)
                     if unexpected:
-                        add(ERROR, f"{key}: unexpected class value(s) {unexpected[:10]}")
+                        add(
+                            ERROR, f"{key}: unexpected class value(s) {unexpected[:10]}"
+                        )
                 if not (data != src.nodata).any():
                     add(WARNING, f"{key}: only nodata")
         except Exception as exc:  # noqa: BLE001 — corrupted / unreadable raster
@@ -352,12 +434,25 @@ def check_rasters(outputs: ModelOutputs) -> list[Finding]:
     for key, out in outputs.files.items():
         if out.kind == "cell":
             prob = f"{out.event_dir}/{out.name.removesuffix('.tif')}{PROB_SUFFIX}"
-            if key in outputs.grids and prob in outputs.grids and outputs.grids[key] != outputs.grids[prob]:
-                add(ERROR, f"{key}: class and probability rasters are not on the same grid")
+            if (
+                key in outputs.grids
+                and prob in outputs.grids
+                and outputs.grids[key] != outputs.grids[prob]
+            ):
+                add(
+                    ERROR,
+                    f"{key}: class and probability rasters are not on the same grid",
+                )
 
-    shapes = Counter(g[0] for k, g in outputs.grids.items() if outputs.files[k].kind == "cell")
+    shapes = Counter(
+        g[0] for k, g in outputs.grids.items() if outputs.files[k].kind == "cell"
+    )
     if shapes:
-        add(INFO, "per-cell raster shapes: " + ", ".join(f"{h}x{w} ×{n}" for (h, w), n in shapes.most_common(5)))
+        add(
+            INFO,
+            "per-cell raster shapes: "
+            + ", ".join(f"{h}x{w} ×{n}" for (h, w), n in shapes.most_common(5)),
+        )
     return findings
 
 
@@ -380,20 +475,51 @@ def check_cross_model(models: Sequence[ModelOutputs]) -> list[Finding]:
         explained = [o for o in missing if not m.filters.allows(o.beam, o.sat_pass)]
         unexplained = [o for o in missing if m.filters.allows(o.beam, o.sat_pass)]
         if explained:
-            findings.append(Finding(INFO, m.name, "cross-model",
-                                    f"{len(explained)} file(s) of other models absent — excluded by the beam/pass filters"))
+            findings.append(
+                Finding(
+                    INFO,
+                    m.name,
+                    "cross-model",
+                    f"{len(explained)} file(s) of other models absent — "
+                    "excluded by the beam/pass filters",
+                )
+            )
         for o in sorted(unexplained, key=lambda x: x.key)[:50]:
-            findings.append(Finding(WARNING, m.name, "cross-model", f"{o.key} produced by another model only"))
+            findings.append(
+                Finding(
+                    WARNING,
+                    m.name,
+                    "cross-model",
+                    f"{o.key} produced by another model only",
+                )
+            )
         if len(unexplained) > 50:  # noqa: PLR2004
-            findings.append(Finding(WARNING, m.name, "cross-model", f"… {len(unexplained) - 50} more"))
+            findings.append(
+                Finding(
+                    WARNING, m.name, "cross-model", f"… {len(unexplained) - 50} more"
+                )
+            )
 
     for key in sorted(union):
         grids = {m.name: m.grids[key] for m in models if key in m.grids}
         if len(set(grids.values())) > 1:
-            findings.append(Finding(ERROR, "<all>", "alignment",
-                                    f"{key}: different grid between models {sorted(grids)}"))
-    findings.append(Finding(INFO, "<all>", "cross-model",
-                            f"{len(models)} models, {len(events)} event(s), {len(union)} distinct raster(s)"))
+            findings.append(
+                Finding(
+                    ERROR,
+                    "<all>",
+                    "alignment",
+                    f"{key}: different grid between models {sorted(grids)}",
+                )
+            )
+    findings.append(
+        Finding(
+            INFO,
+            "<all>",
+            "cross-model",
+            f"{len(models)} models, {len(events)} event(s), "
+            f"{len(union)} distinct raster(s)",
+        )
+    )
     return findings
 
 
@@ -426,7 +552,14 @@ def run_checks(
         try:
             import rasterio  # noqa: F401, PLC0415
         except ImportError:
-            findings.append(Finding(WARNING, "<all>", "rasters", "rasterio not installed — raster checks skipped"))
+            findings.append(
+                Finding(
+                    WARNING,
+                    "<all>",
+                    "rasters",
+                    "rasterio not installed — raster checks skipped",
+                )
+            )
             rasters = False
 
     all_outputs: list[ModelOutputs] = []
@@ -446,34 +579,70 @@ def run_checks(
     return findings, all_outputs
 
 
-def summary_lines(outputs: Sequence[ModelOutputs], findings: Sequence[Finding]) -> list[str]:
+def summary_lines(
+    outputs: Sequence[ModelOutputs], findings: Sequence[Finding]
+) -> list[str]:
     errors = Counter(f.model for f in findings if f.level == ERROR)
     warnings = Counter(f.model for f in findings if f.level == WARNING)
-    lines = [f"{'model':<40} {'events':>6} {'cells':>6} {'prob':>6} {'merged':>6} {'errors':>6} {'warn':>6}"]
+    lines = [
+        f"{'model':<40} {'events':>6} {'cells':>6} {'prob':>6} "
+        f"{'merged':>6} {'errors':>6} {'warn':>6}"
+    ]
     for m in outputs:
         kinds = Counter(o.kind for o in m.files.values())
         n_events = len({o.event_dir for o in m.files.values()})
         lines.append(
-            f"{m.name:<40} {n_events:>6} {kinds['cell']:>6} {kinds['prob']:>6} {kinds['merged']:>6} "
+            f"{m.name:<40} {n_events:>6} {kinds['cell']:>6} "
+            f"{kinds['prob']:>6} {kinds['merged']:>6} "
             f"{errors[m.name]:>6} {warnings[m.name]:>6}",
         )
     return lines
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     parser.add_argument("--models-file", type=Path, default=vbc.DEFAULT_MODELS_FILE)
-    parser.add_argument("--model", dest="models", action="append", default=[],
-                        help="Check only this model (repeatable).")
-    parser.add_argument("--output-root", default=os.environ.get("BENCHMARK_OUTPUT_DIR") or None,
-                        help="Override output_root of the registry (env BENCHMARK_OUTPUT_DIR).")
-    parser.add_argument("--csv-dir", default=os.environ.get("BENCHMARK_CSV_DIR", vbc.DEFAULT_CSV_DIR),
-                        help="Orchestrator CSV export root ('' to skip the expected-outputs check).")
-    parser.add_argument("--event", dest="events", action="append", default=[], help="Only this event id (repeatable).")
-    parser.add_argument("--no-rasters", action="store_true", help="Skip raster content checks.")
-    parser.add_argument("--path-map", action="append", default=[], metavar="SRC=DST",
-                        help="Map container path prefixes to local ones (repeatable).")
-    parser.add_argument("--quiet", action="store_true", help="Only print ERROR / WARNING findings and the summary.")
+    parser.add_argument(
+        "--model",
+        dest="models",
+        action="append",
+        default=[],
+        help="Check only this model (repeatable).",
+    )
+    parser.add_argument(
+        "--output-root",
+        default=os.environ.get("BENCHMARK_OUTPUT_DIR") or None,
+        help="Override output_root of the registry (env BENCHMARK_OUTPUT_DIR).",
+    )
+    parser.add_argument(
+        "--csv-dir",
+        default=os.environ.get("BENCHMARK_CSV_DIR", vbc.DEFAULT_CSV_DIR),
+        help="Orchestrator CSV export root ('' to skip the expected-outputs check).",
+    )
+    parser.add_argument(
+        "--event",
+        dest="events",
+        action="append",
+        default=[],
+        help="Only this event id (repeatable).",
+    )
+    parser.add_argument(
+        "--no-rasters", action="store_true", help="Skip raster content checks."
+    )
+    parser.add_argument(
+        "--path-map",
+        action="append",
+        default=[],
+        metavar="SRC=DST",
+        help="Map container path prefixes to local ones (repeatable).",
+    )
+    parser.add_argument(
+        "--quiet",
+        action="store_true",
+        help="Only print ERROR / WARNING findings and the summary.",
+    )
     return parser
 
 
@@ -498,7 +667,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         logger.info("%s", line)
     n_errors = sum(f.level == ERROR for f in findings)
     n_warnings = sum(f.level == WARNING for f in findings)
-    logger.info("\n%s — %d error(s), %d warning(s)", "FAILED" if n_errors else "OK", n_errors, n_warnings)
+    logger.info(
+        "\n%s — %d error(s), %d warning(s)",
+        "FAILED" if n_errors else "OK",
+        n_errors,
+        n_warnings,
+    )
     return 1 if n_errors else 0
 
 

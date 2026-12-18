@@ -108,8 +108,8 @@ model:
         max_lr: 9e-4          # peak lr
         pct_start: 0.05
         anneal_strategy: cos  # cosine annealing (smoother than linear)
-        div_factor: 10         # initial lr = max_lr / div_factor 
-        final_div_factor: 100 # final lr = max_lr / (div_factor × final_div_factor) 
+        div_factor: 10         # initial lr = max_lr / div_factor
+        final_div_factor: 100 # final lr = max_lr / (div_factor × final_div_factor)
         total_steps: null     # auto-computed by Lightning from trainer config
         cycle_momentum: false
     scheduler_config:

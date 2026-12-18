@@ -63,11 +63,11 @@ class CSVDataset(NonGeoDataset):
     """
 
     def __init__(
-            self,
-            csv_root_folder: str,
-            patches_root_folder: str,
-            split: str = "trn",
-            norm_stats: dict[str, list[float]] | None = None,
+        self,
+        csv_root_folder: str,
+        patches_root_folder: str,
+        split: str = "trn",
+        norm_stats: dict[str, list[float]] | None = None,
     ) -> None:
         """
         Initialize the dataset.
@@ -121,12 +121,11 @@ class CSVDataset(NonGeoDataset):
 
     def _load_mask(self, index: int) -> tuple[Tensor, str]:
         """Load mask."""
-        # TODO : Change this as in branch it's:
-        # mask_tensor = torch.from_numpy(mask_array).long()
-        #                                            ======
-        return self._load_image_by_name(index, "mask", as_type=np.long)
+        return self._load_image_by_name(index, "mask", as_type=np.int64)
 
-    def _load_image_by_name(self, index: int, mask_name: str, as_type=np.int32) -> tuple[Tensor, str]:
+    def _load_image_by_name(
+        self, index: int, mask_name: str, as_type=np.int32
+    ) -> tuple[Tensor, str]:
         """Load mask."""
         mask_path = self.files[index][mask_name]
         mask_file_name = Path(mask_path).name
