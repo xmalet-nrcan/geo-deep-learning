@@ -14,6 +14,7 @@ from lightning.pytorch import LightningDataModule
 from lightning.pytorch.utilities import rank_zero_only
 from torch.utils.data import DataLoader, Dataset, Subset, WeightedRandomSampler
 
+from geo_deep_learning.datasets.random_crop_dataset import RandomCropDataset
 from geo_deep_learning.datasets.rcm_change_detection_dataset import (
     RCMChangeDetectionDataset,
     bands_stats,
@@ -22,6 +23,16 @@ from geo_deep_learning.datasets.rcm_change_detection_dataset import (
 logger = logging.getLogger(__name__)
 
 SPLIT_SEED = 42
+
+_SPLIT_COUNT_UNITS: tuple[str, ...] = ("cells", "tiles")
+
+# Keys added to a file entry by tiling (see TiledChangeDetectionDataset._expand_files_with_tiles).
+_TILE_ENTRY_KEYS: frozenset[str] = frozenset({"_tile_row", "_tile_col", "_source_h", "_source_w"})
+
+
+def _cell_key(entry: dict[str, Any]) -> tuple[Any, Any]:
+    """Identify the pre/post cell pair a (possibly tiled) file entry comes from."""
+    return entry.get("image_pre"), entry.get("image")
 
 
 def _accepts_kwarg(cls: type, name: str) -> bool:
@@ -56,6 +67,10 @@ class RcmChangeDetectionDataModule(LightningDataModule):
             train_overlap_buffer: int = 0,
             burned_oversample_factor: float = 1.0,
             burned_tile_min_ratio: float = 0.0,
+            split_count_unit: str = "cells",
+            train_random_crop: bool = False,
+            train_crop_min_cell_overlap: float = 0.5,
+            train_crops_per_cell: int = 1,
     ) -> None:
         """Initialize RcmChangeDetectionDataModule.
 
@@ -103,6 +118,21 @@ class RcmChangeDetectionDataModule(LightningDataModule):
                 valid central-cell zone) for a tile to be flagged "burned" and
                 receive the higher sampling weight.  ``0.0`` (default) means any
                 single burned pixel qualifies.
+            split_count_unit: What ``split_ratios`` balance when splitting by
+                ``split_on_columns``: ``"cells"`` (default) counts distinct
+                pre/post cell pairs, so the split does **not** depend on
+                ``tile_size`` / ``tile_stride`` / ``train_overlap_buffer``;
+                ``"tiles"`` counts tiles (legacy behaviour, reproduces splits
+                of runs trained before this option existed).
+            train_random_crop: When True (requires ``tile_size``), the train
+                split yields one sample per cell, loaded whole (with its
+                ``train_overlap_buffer``), from which a random ``tile_size``
+                crop is drawn at every access.  Val / test keep the
+                deterministic ``tile_size`` / ``tile_stride`` grid.
+            train_crop_min_cell_overlap: Minimum overlap of a random crop with
+                the labelled cell along each axis, as a fraction of
+                ``min(tile_size, cell_size)``.
+            train_crops_per_cell: Random crops drawn per train cell per epoch.
         """
         super().__init__()
 
@@ -132,6 +162,16 @@ class RcmChangeDetectionDataModule(LightningDataModule):
         self.burned_oversample_factor = float(burned_oversample_factor)
         self.burned_tile_min_ratio = float(burned_tile_min_ratio)
         self._train_sample_weights: list[float] | None = None
+        if split_count_unit not in _SPLIT_COUNT_UNITS:
+            msg = f"split_count_unit must be one of {_SPLIT_COUNT_UNITS}, got {split_count_unit!r}"
+            raise ValueError(msg)
+        self.split_count_unit = split_count_unit
+        if train_random_crop and tile_size is None:
+            msg = "train_random_crop requires tile_size (the random crop size)."
+            raise ValueError(msg)
+        self.train_random_crop = train_random_crop
+        self.train_crop_min_cell_overlap = float(train_crop_min_cell_overlap)
+        self.train_crops_per_cell = int(train_crops_per_cell)
 
         self.dataset: RCMChangeDetectionDataset = None
         if split_on_columns is None:
@@ -198,19 +238,26 @@ class RcmChangeDetectionDataModule(LightningDataModule):
         sharing the same value are placed in the same subset.
         Uses a round-robin assignment strategy while approximately respecting ratio targets.
 
-        ``split_ratios`` is ``(train, val, test)``.
+        ``split_ratios`` is ``(train, val, test)``.  Group sizes are counted
+        in cells or in tiles according to ``split_count_unit``.
         """
         assert abs(sum(split_ratios) - 1.0) < 1e-6, "Ratios must sum to 1."
         is_multi = isinstance(column_name, (list, tuple))
         logger.debug(f"Is split on column multi ? : {is_multi}")
+        count_cells = self.split_count_unit == "cells"
 
         # Count samples per unique group and gather indices per group ---
+        value_cells = defaultdict(set)
         value_counts = defaultdict(int)
         value_indices = defaultdict(list)
         for i, sample in enumerate(self.dataset.files):
             key = tuple(sample[col] for col in column_name) if is_multi else sample[column_name]
-            value_counts[key] += 1
             value_indices[key].append(i)
+            if count_cells:
+                value_cells[key].add(_cell_key(sample))
+                value_counts[key] = len(value_cells[key])
+            else:
+                value_counts[key] += 1
 
         # # Shuffle groups randomly for fair distribution ---
         rng = np.random.default_rng(seed)
@@ -218,7 +265,7 @@ class RcmChangeDetectionDataModule(LightningDataModule):
         rng.shuffle(unique_values)
 
         # Initialize split containers and targets ---
-        total = len(self.dataset.files)
+        total = sum(value_counts.values())
         train_ratio, val_ratio, test_ratio = split_ratios
         # Round-robin order stays train → test → val: with val == test ratios
         # this reproduces the historical splits exactly.
@@ -291,6 +338,42 @@ class RcmChangeDetectionDataModule(LightningDataModule):
                 seed=SPLIT_SEED,
             )
         self._log_split_contents()
+        if self.train_random_crop:
+            self.train_dataset = self._as_random_crop_dataset(self.train_dataset)
+
+    def _as_random_crop_dataset(self, subset: Dataset) -> RandomCropDataset:
+        """Turn the tiled train split into random crops of whole cells.
+
+        Tiles of one cell are collapsed into a single whole-cell entry; the
+        un-tiled entries are appended to ``self.dataset.files`` so that the
+        shared dataset can load them (val / test indices are unaffected).
+        """
+        files = self.dataset.files
+        indices = getattr(subset, "indices", range(len(subset)))
+        cell_indices: dict[tuple[Any, Any], int] = {}
+        for idx in indices:
+            entry = files[idx]
+            key = _cell_key(entry)
+            if key in cell_indices:
+                continue
+            if _TILE_ENTRY_KEYS.isdisjoint(entry):
+                cell_indices[key] = idx
+            else:
+                files.append({k: v for k, v in entry.items() if k not in _TILE_ENTRY_KEYS})
+                cell_indices[key] = len(files) - 1
+
+        logger.info(
+            "Train random crops: %d tiles → %d cells × %d crop(s) of %s (min cell overlap %.2f)",
+            len(indices), len(cell_indices), self.train_crops_per_cell, self.tile_size,
+            self.train_crop_min_cell_overlap,
+        )
+        return RandomCropDataset(
+            self.dataset,
+            list(cell_indices.values()),
+            crop_size=self.tile_size,
+            min_cell_overlap=self.train_crop_min_cell_overlap,
+            crops_per_cell=self.train_crops_per_cell,
+        )
 
     # ------------------------------------------------------------------
     # Burned-tile oversampling (data-level class rebalancing, TRAIN only)

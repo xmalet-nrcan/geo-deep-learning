@@ -71,6 +71,82 @@ def test_tiles_of_same_image_stay_in_one_split_without_split_column(tmp_path) ->
             assert owner.setdefault(files[idx]["image"], name) == name
 
 
+def _fire_of(dm, files) -> dict:
+    return {
+        files[idx]["db_nbac_fire_id"]: name
+        for name, subset in (("train", dm.train_dataset), ("val", dm.val_dataset), ("test", dm.test_dataset))
+        for idx in subset.indices
+    }
+
+
+def test_split_by_cells_does_not_depend_on_tiling(tmp_path) -> None:
+    cells = [{"db_nbac_fire_id": i % 40, "image": f"cell_{i}.tif"} for i in range(200)]
+    # Tiling yields a different number of tiles per cell depending on the fire.
+    tiles = [
+        {**cell, "_tile_row": r, "_tile_col": 0}
+        for cell in cells
+        for r in range(1 + cell["db_nbac_fire_id"] % 4)
+    ]
+    kwargs = {"split_on_columns": "db_nbac_fire_id", "tile_size": (64, 64)}
+    untiled = _fire_of(_datamodule(tmp_path, cells, **kwargs), cells)
+    tiled = _fire_of(_datamodule(tmp_path, tiles, **kwargs), tiles)
+    assert tiled == untiled
+    legacy = _fire_of(_datamodule(tmp_path, tiles, split_count_unit="tiles", **kwargs), tiles)
+    assert legacy != untiled
+
+
+class _CellDataset(_FakeDataset):
+    """Whole buffered cells: 10x10 cell + 5 px buffer -> 20x20 sample."""
+
+    def __getitem__(self, index: int) -> dict:
+        return {
+            "image": torch.zeros(2, 20, 20),
+            "image_pre": torch.zeros(2, 20, 20),
+            "mask": torch.zeros(1, 20, 20),
+            "mask-common": torch.ones(1, 20, 20),
+            "buffer_size": 5,
+            "cell_orig_height": 10,
+            "cell_orig_width": 10,
+            "entry": self.files[index],
+        }
+
+
+def test_train_random_crop_yields_one_random_crop_per_cell(tmp_path) -> None:
+    files = [
+        {"db_nbac_fire_id": i, "image": f"cell_{i}.tif", "_tile_row": r, "_tile_col": c,
+         "_source_h": 20, "_source_w": 20}
+        for i in range(30)
+        for r in (0, 8)
+        for c in (0, 8)
+    ]
+    dm = RcmChangeDetectionDataModule(
+        csv_root_folder=str(tmp_path), csv_file_name="unused.csv", patches_root_folder=str(tmp_path),
+        num_workers=0, split_on_columns="db_nbac_fire_id", tile_size=(12, 12),
+        train_random_crop=True, train_crop_min_cell_overlap=0.5,
+    )
+    dm.dataset = _CellDataset(files)
+    dm._set_train_test_val_datasets()
+
+    train = dm.train_dataset
+    entries = [dm.dataset.files[idx] for idx in train.indices]
+    assert len({e["image"] for e in entries}) == len(entries)
+    assert all("_tile_row" not in e for e in entries)
+    assert all("_tile_row" in dm.dataset.files[i] for i in dm.val_dataset.indices)
+
+    origins = set()
+    for _ in range(50):
+        sample = train[0]
+        r, c = sample["tile_row_start"], sample["tile_col_start"]
+        assert sample["image"].shape[-2:] == (12, 12)
+        assert sample["mask"].shape[-2:] == (12, 12)
+        assert "source_height" not in sample  # no grid ownership on random crops
+        # Overlap with the cell [5, 15) along each axis >= ceil(0.5 * 10) = 5 px.
+        assert min(r + 12, 15) - max(r, 5) >= 5
+        assert min(c + 12, 15) - max(c, 5) >= 5
+        origins.add((r, c))
+    assert len(origins) > 1
+
+
 def test_dataloaders_work_with_zero_workers(tmp_path) -> None:
     files = [{"db_nbac_fire_id": i, "image": f"{i}.tif"} for i in range(20)]
     dm = _datamodule(tmp_path, files, split_on_columns="db_nbac_fire_id")

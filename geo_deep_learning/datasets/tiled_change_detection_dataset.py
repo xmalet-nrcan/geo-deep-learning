@@ -33,6 +33,37 @@ def _read_image_and_get_no_data_default(
     return arr, (arr[0, :, :] == 1)
 
 
+SPATIAL_SAMPLE_KEYS: tuple[str, ...] = (
+    "image", "image_post", "image_pre", "mask", "mask-common", "water_mask",
+)
+
+
+def crop_sample(sample: dict, row: int, col: int, size: tuple[int, int]) -> dict:
+    """Crop every spatial ``[C, H, W]`` tensor of *sample* in place to a ``size`` window at ``(row, col)``.
+
+    Also shifts the GeoTIFF origin by ``(col, row)`` pixels and records the
+    crop position (``tile_row_start`` / ``tile_col_start``) and the cropped
+    dimensions (``original_height`` / ``original_width``), which the model
+    uses to locate the un-buffered cell inside the crop.
+    """
+    th, tw = size
+    for key in SPATIAL_SAMPLE_KEYS:
+        t = sample.get(key)
+        if t is not None and isinstance(t, Tensor) and t.dim() >= 3:
+            sample[key] = t[:, row:row + th, col:col + tw]
+
+    if sample.get("profile") is not None:
+        tl = sample["profile"]["transform"]
+        shifted = Affine(*tl[:6]) * Affine.translation(col, row)
+        sample["profile"]["transform"] = list(shifted)
+
+    sample["original_height"] = sample["image"].shape[1]
+    sample["original_width"] = sample["image"].shape[2]
+    sample["tile_row_start"] = row
+    sample["tile_col_start"] = col
+    return sample
+
+
 class TiledChangeDetectionDataset(ChangeDetectionDataset):
     """``ChangeDetectionDataset`` extended with tiling and spatial-context buffer.
 
@@ -221,26 +252,8 @@ class TiledChangeDetectionDataset(ChangeDetectionDataset):
         if "_tile_row" not in data:
             return sample
 
-        r, c = data["_tile_row"], data["_tile_col"]
-        th, tw = self.tile_size
-
-        # Crop every spatial tensor [C, H, W] → [C, th, tw]
-        for key in ("image", "image_post", "image_pre", "mask", "mask-common", "water_mask"):
-            t = sample.get(key)
-            if t is not None and isinstance(t, Tensor) and t.dim() >= 3:
-                sample[key] = t[:, r:r + th, c:c + tw]
-
-        # 2. Tile-crop: shift the GeoTIFF origin by (c, r) pixels
-        if sample.get("profile") is not None:
-            tl = sample["profile"]["transform"]
-            shifted = Affine(*tl[:6]) * Affine.translation(c, r)
-            sample["profile"]["transform"] = list(shifted)
-
-        # Update sample dimensions to reflect the tile
-        sample["original_height"] = sample["image"].shape[1]
-        sample["original_width"] = sample["image"].shape[2]
-        sample["tile_row_start"] = r
-        sample["tile_col_start"] = c
+        # 2. Tile-crop
+        crop_sample(sample, data["_tile_row"], data["_tile_col"], self.tile_size)
         sample["source_height"] = data["_source_h"]
         sample["source_width"] = data["_source_w"]
 
