@@ -5,20 +5,20 @@ from typing import Any, Callable
 import torch
 from torch import Tensor
 
-from geo_deep_learning.models.change_detection.cbam import CBAM
-from geo_deep_learning.models.change_detection.channel_dropout import ChannelDropout
-from geo_deep_learning.models.change_detection.difference_feature_attention import DifferenceFeatureAttention
-from geo_deep_learning.models.change_detection.metadata_film_conditioner import MetadataFiLMConditioner
-from geo_deep_learning.models.change_detection.signed_difference import SignedDifferenceChannel
-from geo_deep_learning.models.change_detection.sub_models.changeformer.original_change_former import (
+from geo_deep_learning.models.change_detection.modules.attention.cbam import CBAM
+from geo_deep_learning.models.change_detection.modules.preprocessing.channel_dropout import ChannelDropout
+from geo_deep_learning.models.change_detection.modules.attention.difference_feature_attention import DifferenceFeatureAttention
+from geo_deep_learning.models.change_detection.modules.conditioning.metadata_film_conditioner import MetadataFiLMConditioner
+from geo_deep_learning.models.change_detection.modules.preprocessing.signed_difference import SignedDifferenceChannel
+from geo_deep_learning.models.change_detection.modules.architectures.changeformer.original_change_former import (
     ChangeFormerV5, ChangeFormerV6, ChangeFormerV7,
 )
-from geo_deep_learning.models.change_detection.sub_models.hdanet import HDANetBase, HDANetLarge, HDANetSmall
-from geo_deep_learning.models.change_detection.sub_models.changemask import ChangeMask18, ChangeMask34, ChangeMask50
-from geo_deep_learning.models.change_detection.sub_models.changestar2 import (
+from geo_deep_learning.models.change_detection.modules.architectures.hdanet import HDANetBase, HDANetLarge, HDANetSmall
+from geo_deep_learning.models.change_detection.modules.architectures.changemask import ChangeMask18, ChangeMask34, ChangeMask50
+from geo_deep_learning.models.change_detection.modules.architectures.changestar2 import (
     ChangeStar2Base, ChangeStar2Large, ChangeStar2Small,
 )
-from geo_deep_learning.models.change_detection.sub_models.segformer_cd import (
+from geo_deep_learning.models.change_detection.modules.architectures.segformer_cd import (
     SegFormerChangeDetection,
     SegFormerChangeDetectionB0,
     SegFormerChangeDetectionB1,

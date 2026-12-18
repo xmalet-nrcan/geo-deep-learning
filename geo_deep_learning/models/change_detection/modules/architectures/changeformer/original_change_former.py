@@ -21,7 +21,7 @@ import torch.nn.functional
 import torch.nn.functional as F
 from timm.layers import DropPath, to_2tuple, trunc_normal_
 
-from geo_deep_learning.models.change_detection.sub_models.changeformer.original_change_former_base_network import *
+from geo_deep_learning.models.change_detection.modules.architectures.changeformer.original_change_former_base_network import *
 
 
 class EncoderTransformer(nn.Module):

@@ -8,7 +8,7 @@ pytest.importorskip("timm")
 from geo_deep_learning.models.change_detection.change_detection_model import (  # noqa: E402
     ChangeDetectionModel,
 )
-from geo_deep_learning.models.change_detection.sub_models.segformer_cd import (  # noqa: E402
+from geo_deep_learning.models.change_detection.modules.architectures.segformer_cd import (  # noqa: E402
     FUSION_MODES,
     SegFormerChangeDetection,
     SegFormerChangeDetectionB0,
