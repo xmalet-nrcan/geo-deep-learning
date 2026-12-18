@@ -1,4 +1,4 @@
-# Dependencies for Dockerfile.changeformer.
+# Dependencies for changeformer.Dockerfile.
 # Keep shared package versions aligned with pyproject.toml.
 colorlog>=6.9.0,<7.0.0
 ever-beta

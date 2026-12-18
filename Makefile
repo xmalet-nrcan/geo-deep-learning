@@ -10,13 +10,16 @@ BENCHMARK_ARGS ?=
 VALIDATE_ARGS ?= --cli --load-weights
 CHECK_ARGS ?=
 
-.PHONY: build train benchmark-start benchmark-dry-run benchmark-validate \
+.PHONY: build train lockfile benchmark-start benchmark-dry-run benchmark-validate \
 	benchmark-check benchmark-stop logs-benchmark down
 
-build:
+lockfile:
+	cp -f uv.lock.cu128 uv.lock
+
+build: lockfile
 	$(COMPOSE_CMD) build geo-deep-learning model_benchmark_orchestrator
 
-train:
+train: lockfile
 	TRAIN_CONFIG="$(TRAIN_CONFIG)" CLI_COMMAND="$(TRAIN_CMD)" \
 		$(COMPOSE_CMD) run --rm geo-deep-learning
 

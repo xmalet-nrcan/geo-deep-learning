@@ -15,7 +15,7 @@ services:
   geo-deep-learning:
     build:
       context: .
-      dockerfile: Dockerfile.changeformer
+      dockerfile: Dockerfile
     user: "${HOST_UID:-999}:${HOST_GID:-999}"
     environment:
       <<: *gpu-env
@@ -25,10 +25,7 @@ services:
       - "${TRAIN_CONFIG:-./configs/rcm_change_detection_changeformer_all9bands.yaml}:/app/configs/model_conf.yaml:ro"
       - ./models_checkpoints:/app/models_checkpoints:rw
       - ./lightning_logs:/app/lightning_logs:rw
-    entrypoint:
-      - sh
-      - -c
-      - exec python /app/geo_deep_learning/train.py "$${CLI_COMMAND:-fit}" --config /app/configs/model_conf.yaml
+    command: ["-m", "geo_deep_learning.train", "${CLI_COMMAND:-fit}", "--config", "/app/configs/model_conf.yaml"]
     deploy: *gpu-deploy
     shm_size: *gpu-shm-size
 
